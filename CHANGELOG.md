@@ -1,0 +1,46 @@
+# Changelog
+
+## 1.3.1
+
+### Fixed
+- **Searching with Gemini or Claude now carries your question over.** Neither site reads a question from its link anymore, so you landed on an empty chat. The new tab now hands the question to a small helper (`js/prompt-fill.js`) that runs only on gemini.google.com and claude.ai: it waits for the message box, types the question in and presses Send. Used once, then deleted; ignored if over a minute old.
+- Quieter Errors page: fetched HTML is stripped of scripts and inline handlers before parsing (no more CSP warnings from icon lookups).
+
+### Changed
+- "Made by Rithvik M P" in the bottom right, linking to github.com/rithvikprasanth.
+- A single Keep watching card is now exactly as wide as the app bar.
+
+## 1.3.0
+
+### Added
+- **Habits widget** (`js/fun-widgets.js`): one row per habit with the last 7 days as clickable dots, today ringed, and a flame streak counter. A streak counts back from today, or from yesterday if today isn't ticked yet, so it doesn't drop to zero first thing in the morning. "3/4 today" turns green when everything's done. Small sizes show only today's dot. Ticks older than 120 days are dropped.
+- **2048 widget** (`js/fun-widgets.js`): arrow keys or WASD while the board is focused (the keys don't leak to the dock or type-to-search), or swipe/drag on the board (it doesn't pick the widget up). Board, score and best score are saved, so a game carries over between new tabs. Win at 2048 and keep going; "No moves left" offers a new game.
+
+## 1.2.0
+
+### Added
+- **Market widget** (`js/market-widget.js`): Nifty 50, Sensex and Bank Nifty out of the box; add any stock by symbol (`TCS` becomes `TCS.NS`) or any mutual fund by name. Shows price or NAV, today's change in green or red, and a sparkline (today's 5-minute prices for stocks, the last 30 NAVs for funds). Data from Yahoo Finance's chart endpoint and mfapi.in, cached for 5 minutes and refreshed every 5 minutes while the tab is visible. Click a row to open its quote page.
+- GitHub Actions: **Check** (manifest + script syntax on every push) and **Release** (tag `vX.Y.Z` to build and publish `HorizonTab.zip`).
+- New README screenshot showing the Market and Countdown widgets.
+
+### Notes
+- "Hide Keep watching in Work mode" was already built in: **Settings → Keep watching** is per mode, and Work mode starts with it off.
+
+## 1.1.0 — Horizon Tab (fork of BetterTab 1.0.0)
+
+Forked from [BetterTab](https://github.com/rahul-codes-insta/better-tab) 1.0.0 by Rahul (MIT).
+
+### Added
+- **Countdown widget** (`js/widgets-more.js`, styles at the end of `styles.css`): add dates for exams, deadlines or trips. The nearest is shown big and turns orange 3 days out; larger sizes list the rest. Dates more than a week past are removed automatically, and **Settings → Clear past / Clear all** tidy up by hand.
+- **Credits** row in **Settings → About**, linking to the original project.
+- `CHANGELOG.md`.
+
+### Changed
+- Renamed to **Horizon Tab** in `manifest.json`, the settings panel, dialogs and the README. Version is now 1.1.0.
+- **Update check is off until you set your own repo.** `REPO` in `js/updates.js` is empty, so the extension no longer asks the original repository for releases and "Update now" can't replace this fork with upstream code.
+- The in-place updater (`js/updater.js`) now checks the folder against the running extension's own name instead of the hard-coded "BetterTab".
+- Backups download as `horizon-tab-backup.json`.
+- The README no longer lists an `identity` permission the manifest doesn't request.
+
+### Kept on purpose
+- Internal storage keys, the `betterTab: 1` backup marker, IndexedDB names and message types still say "bettertab", so existing settings, notes, wallpapers and old backups keep working.

@@ -1,0 +1,21 @@
+# Runs on every push and pull request: catches broken JavaScript or a bad manifest before you load it.
+name: Check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: manifest.json is valid JSON with a name and version
+        run: node -e "const m=require('./manifest.json'); if(!m.name||!m.version) throw new Error('manifest needs name and version'); console.log(m.name, m.version)"
+      - name: Every script parses
+        run: |
+          for f in js/*.js; do node --check "$f" || exit 1; done
+          echo "All scripts parse"

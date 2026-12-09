@@ -1,0 +1,6 @@
+.DS_Store
+*.zip
+node_modules/
+.claude/settings.local.json
+Thumbs.db
+desktop.ini

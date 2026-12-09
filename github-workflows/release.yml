@@ -1,0 +1,31 @@
+# Push a tag like v1.2.0 and this builds HorizonTab.zip and publishes a GitHub release with it.
+#   git tag v1.2.0
+#   git push origin v1.2.0
+# The tag must match "version" in manifest.json, or the job stops.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches manifest version
+        run: |
+          V=$(node -p "require('./manifest.json').version")
+          [ "v$V" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} but manifest says $V"; exit 1; }
+      - name: Build the zip
+        run: |
+          mkdir -p build/HorizonTab
+          rsync -a --exclude='.git' --exclude='.github' --exclude='build' ./ build/HorizonTab/
+          cd build && zip -qr HorizonTab.zip HorizonTab
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: build/HorizonTab.zip
+          generate_release_notes: true
