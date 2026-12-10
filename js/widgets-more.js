@@ -168,7 +168,7 @@ function contribStreak(days) {
 const wxCache = new Map();
 
 export const extraWidgets = {
-  /* ---------- countdown (added in Horizon Tab) ---------- */
+  /* ---------- countdown ---------- */
   // Days left to exams, deadlines and anything else with a date. The nearest one is big;
   // the rest are listed under it on the larger sizes. Past dates drop off on their own.
   countdown: {

@@ -1,4 +1,4 @@
-// Habits and 2048 (added in Horizon Tab).
+// Habits and 2048.
 //
 // Habits: a row per habit with the last 7 days as dots. Click a dot to tick that day;
 // the flame counts your current streak (today counts once you tick it, so a streak

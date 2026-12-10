@@ -1699,13 +1699,6 @@ const SETTINGS = [
     summary: () => `Horizon Tab ${appVersion}${updateFound ? ` · ${updateFound.version} is out` : ''}`,
     items: [
       {
-        type: 'buttons', label: 'Credits',
-        hint: 'Horizon Tab is a fork of BetterTab by rahul-codes-insta, used under the MIT License.',
-        buttons: [
-          { label: 'Original project', onClick: () => window.open('https://github.com/rahul-codes-insta/better-tab', '_blank', 'noopener') },
-        ],
-      },
-      {
         type: 'toggle', key: 'updateCheck', label: 'Tell me about new versions',
         hint: () => (REPO ? 'Checks GitHub once a day and shows a small notice' : 'Off until a GitHub repo is set in js/updates.js'),
         onChange: (v) => { if (v) showUpdate(); else hideUpdate(); },
@@ -1802,7 +1795,7 @@ async function exportBackup() {
   const blob = await backupBlob();
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'horizon-tab-backup.json'; // the file still says betterTab: 1 so old backups import
+  a.download = 'horizon-tab-backup.json'; // the file says betterTab: 1 so every backup imports, old or new
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   await noteBackup();

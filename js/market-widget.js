@@ -1,4 +1,4 @@
-// Market widget (added in Horizon Tab): Indian indices, stocks and mutual fund NAVs at a glance.
+// Market widget: Indian indices, stocks and mutual fund NAVs at a glance.
 //
 // How it works
 //   Stocks and indices: Yahoo Finance's public chart endpoint (no key). One request per symbol

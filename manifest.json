@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Horizon Tab",
-  "author": "Rithvik (fork of BetterTab by rahul-codes-insta, MIT)",
+  "author": "Rithvik M P",
   "version": "1.4.0",
-  "description": "A calm, TV-style new tab with a clock behind the landscape, a dock of your apps, and study widgets. Forked from BetterTab by rahul-codes-insta.",
+  "description": "A calm, TV-style new tab with a clock behind the landscape, a dock of your apps, and widgets for study and work.",
   "chrome_url_overrides": {
     "newtab": "newtab.html"
   },

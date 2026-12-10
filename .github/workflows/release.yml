@@ -23,7 +23,7 @@ jobs:
       - name: Build the zip
         run: |
           mkdir -p build/HorizonTab
-          rsync -a --exclude='.git' --exclude='.github' --exclude='build' ./ build/HorizonTab/
+          rsync -a --exclude='.git' --exclude='.github' --exclude='build' --exclude='docs' ./ build/HorizonTab/
           cd build && zip -qr HorizonTab.zip HorizonTab
       - uses: softprops/action-gh-release@v2
         with:

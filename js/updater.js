@@ -97,7 +97,7 @@ async function download(url, onProgress) {
   return new Blob(parts).arrayBuffer();
 }
 
-/** The zip's files with its top folder ("Horizon Tab/…" or "BetterTab/…") taken off. */
+/** The zip's files with its top folder ("HorizonTab/…") taken off. */
 export function stripTop(files) {
   const names = [...files.keys()];
   const top = names.length && names.every((n) => n.includes('/')) ? names[0].split('/')[0] + '/' : '';

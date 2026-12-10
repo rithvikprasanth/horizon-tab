@@ -40,21 +40,12 @@
 ### Notes
 - "Hide Keep watching in Work mode" was already built in: **Settings → Keep watching** is per mode, and Work mode starts with it off.
 
-## 1.1.0 — Horizon Tab (fork of BetterTab 1.0.0)
-
-Forked from [BetterTab](https://github.com/rahul-codes-insta/better-tab) 1.0.0 by Rahul (MIT).
+## 1.1.0
 
 ### Added
-- **Countdown widget** (`js/widgets-more.js`, styles at the end of `styles.css`): add dates for exams, deadlines or trips. The nearest is shown big and turns orange 3 days out; larger sizes list the rest. Dates more than a week past are removed automatically, and **Settings → Clear past / Clear all** tidy up by hand.
-- **Credits** row in **Settings → About**, linking to the original project.
+- **Countdown widget** (`js/widgets-more.js`): add dates for exams, deadlines or trips. The nearest is shown big and turns orange 3 days out; larger sizes list the rest. Dates more than a week past are removed automatically.
 - `CHANGELOG.md`.
 
 ### Changed
-- Renamed to **Horizon Tab** in `manifest.json`, the settings panel, dialogs and the README. Version is now 1.1.0.
-- **Update check is off until you set your own repo.** `REPO` in `js/updates.js` is empty, so the extension no longer asks the original repository for releases and "Update now" can't replace this fork with upstream code.
-- The in-place updater (`js/updater.js`) now checks the folder against the running extension's own name instead of the hard-coded "BetterTab".
+- The in-place updater (`js/updater.js`) checks the folder against the running extension's own name.
 - Backups download as `horizon-tab-backup.json`.
-- The README no longer lists an `identity` permission the manifest doesn't request.
-
-### Kept on purpose
-- Internal storage keys, the `betterTab: 1` backup marker, IndexedDB names and message types still say "bettertab", so existing settings, notes, wallpapers and old backups keep working.

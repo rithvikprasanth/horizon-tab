@@ -7,9 +7,9 @@
 import * as store from './store.js';
 import { note } from './quiet-errors.js';
 
-// This fork's GitHub repo. Update notices come from its releases (never from the original BetterTab).
+// Horizon Tab's GitHub repo. Update notices come from its releases.
 export const REPO = 'rithvikprasanth/horizon-tab';
-/** The running extension's name, so the updater only touches this fork's folder. */
+/** The running extension's name, so the updater only touches its own folder. */
 export const APP_NAME = (() => { try { return chrome.runtime.getManifest().name; } catch { return 'Horizon Tab'; } })();
 const API = `https://api.github.com/repos/${REPO}/releases/latest`;
 const KEY = 'upd:last';            // { at, latest } — the last check, so it runs once a day
