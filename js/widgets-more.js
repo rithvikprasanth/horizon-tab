@@ -3,7 +3,8 @@ import { uiConfirm } from './ui-dialog.js';
 import * as store from './store.js';
 import { openNotes, listNotes, titleOf, snippetOf, when, NOTES_LOGO } from './notes.js';
 import { fetchForecast, searchCities, currentPosition, iconSvg, iconColor, skyOf, describe, kindOf } from './weather.js';
-import { fmtTime as fmtClock } from './timefmt.js';
+import { fmtTime as fmtClock, dayKey, daysTo, dueLabel } from './timefmt.js';
+import { DEFAULT_SITES } from './focus.js';
 
 // Parse fetched HTML without tripping the page's Content Security Policy. DOMParser never runs
 // scripts, but Chrome still logs a CSP error for every inline handler (onload=, onclick=…) it meets,
@@ -17,7 +18,6 @@ const notesWidgets = new Set();
 store.onChange?.((changes) => { if (changes.notes) for (const fn of [...notesWidgets]) fn(); });
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 const I = {
   countdown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h10M7 20.5h10M8 3.5c0 4 8 4.5 8 8.5s-8 4.5-8 8.5M16 3.5c0 4-8 4.5-8 8.5s8 4.5 8 8.5"/></svg>',
@@ -284,6 +284,86 @@ export const extraWidgets = {
     ],
   },
 
+  /* ---------- today ---------- */
+  // Tasks due, calendar events and countdowns, gathered from this mode's other widgets.
+  today: {
+    name: 'Today',
+    hideName: true,
+    description: 'Tasks due, events and countdowns from this mode’s To-do, Events and Countdown widgets.',
+    icon: I.agenda,
+    size: '2x2',
+    sizes: ['2x2', '2x4', '4x2', '4x4'],
+    create: () => ({}),
+    mount(body, w, api) {
+      body.innerHTML = '<div class="td"><div class="td-date"></div><ul class="td-list"></ul></div>';
+      const list = body.querySelector('.td-list');
+      let events = [], failed = false, asked = null, askedAt = 0;
+
+      function loadDay(of) {
+        const urls = of('agenda').map((x) => x.data.url).filter(Boolean);
+        if (urls.join() === asked && Date.now() - askedAt < 10 * 60000) return;
+        asked = urls.join(); askedAt = Date.now();
+        const mine = askedAt;
+        Promise.allSettled(urls.map(loadEvents)).then((got) => {
+          if (mine !== askedAt) return; // a newer request is on its way
+          events = got.flatMap((r) => r.value || []);
+          failed = got.some((r) => r.status === 'rejected');
+          draw();
+        });
+      }
+      function row(when, title, { late = false, tick = null } = {}) {
+        const li = document.createElement('li');
+        li.className = 'td-item';
+        li.innerHTML = `${tick ? '<button type="button" class="td-tick"></button>' : ''}<span class="td-title"></span><span class="td-when"></span>`;
+        li.querySelector('.td-title').textContent = li.title = title;
+        li.querySelector('.td-when').textContent = when;
+        li.classList.toggle('late', late);
+        if (tick) {
+          const b = li.querySelector('button');
+          b.setAttribute('aria-label', `Finish ${title}`);
+          b.addEventListener('click', tick);
+        }
+        return li;
+      }
+      function draw() {
+        if (!body.isConnected) return;
+        const now = new Date(), today = dayKey(now);
+        const of = (type) => api.widgets().filter((x) => x.type === type);
+        loadDay(of);
+        body.querySelector('.td-date').textContent = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
+        const tasks = of('todo').flatMap((x) => (x.data.items || []).filter((it) => it.due && !it.done && it.due <= today).map((it) => [x, it]))
+          .sort((a, b) => a[1].due.localeCompare(b[1].due));
+        const coming = of('countdown').flatMap((x) => x.data.items || []).filter((it) => daysTo(it.date) >= 0 && daysTo(it.date) <= 3)
+          .sort((a, b) => a.date.localeCompare(b.date));
+        const day = events.filter((ev) => onDay(ev, now) && (ev.allDay || (ev.end || ev.start) >= now)).sort((a, b) => b.allDay - a.allDay || a.start - b.start);
+        const rows = [
+          ...tasks.map(([x, it]) => row(it.due < today ? dueLabel(it.due) : '', it.text, {
+            late: it.due < today,
+            tick: () => {
+              if (x.data.completed === 'remove' || x.data.completed === 'hide') x.data.items = x.data.items.filter((y) => y !== it);
+              else it.done = true;
+              api.save();
+              api.refresh(x); // the To-do it came from
+            },
+          })),
+          ...day.map((ev) => row(ev.allDay ? 'All day' : fmtClock(ev.start, { minutes: 'auto' }), ev.title)),
+          ...coming.map((it) => row(dueLabel(it.date), it.title)),
+        ];
+        if (failed) rows.push(row('', 'Couldn’t reach your calendar'));
+        if (!rows.length) rows.push(row('', 'Nothing due today'));
+        list.replaceChildren(...rows);
+      }
+      const timer = setInterval(draw, 60000);
+      const saved = () => {
+        if (body.isConnected) return draw();
+        clearInterval(timer);
+        document.removeEventListener('widgets-saved', saved);
+      };
+      document.addEventListener('widgets-saved', saved);
+      queueMicrotask(draw); // once it's on the page
+    },
+  },
+
   pomodoro: {
     name: 'Pomodoro',
     description: 'Focus timer with breaks. A line runs around the edge as time passes.',
@@ -414,6 +494,9 @@ export const extraWidgets = {
         { label: 'Long break', redraw: true, stepper: { min: 5, max: 60, step: 5, unit: 'min' }, get: () => d.long || 15, set: (v) => { d.long = v; fresh(); } },
         { label: 'Long break after', stepper: { min: 2, max: 8, step: 1, unit: 'sessions' }, get: () => d.every || 4, set: (v) => { d.every = v; } },
         { label: 'Daily goal', stepper: { min: 0, max: 16, step: 1, unit: 'sessions', zero: 'Off' }, get: () => d.goal ?? 8, set: (v) => { d.goal = v; } },
+        { label: 'Notification', hint: 'When a session or break ends, even with no new tab open', get: () => d.notify !== false, set: (v) => { d.notify = v; } },
+        { label: 'Block distracting sites', hint: 'While a focus session runs', redraw: true, get: () => !!d.block, set: (v) => { d.block = v; } },
+        ...(d.block ? [{ label: 'Sites to block', hint: 'Separate them with commas', text: true, max: 500, placeholder: DEFAULT_SITES, get: () => d.sites ?? DEFAULT_SITES, set: (v) => { d.sites = v; } }] : []),
         { label: 'Start breaks on their own', get: () => !!d.autoBreak, set: (v) => { d.autoBreak = v; } },
         { label: 'Start focus on its own', hint: 'After a break ends', get: () => !!d.autoFocus, set: (v) => { d.autoFocus = v; } },
         {

@@ -21,9 +21,33 @@ async function load() {
   data.list = data.list || [];
   loaded = true;
 }
+// Notes changed here but not saved yet (id → a marker for that change). One that's no longer in data.list was deleted.
+const dirty = new Map();
+const touch = (id) => dirty.set(id, Symbol());
+
+/** The saved list with this tab's unsaved changes on top, newest edit first. */
+export function mergeNotes(saved, mine, changed) {
+  const has = (id) => changed.has(id);
+  return [...mine.filter((n) => has(n.id)), ...saved.filter((n) => !has(n.id))].sort((a, b) => b.at - a.at);
+}
+
+/** Put a backup's notes together with the ones here: the newer copy of each note wins. */
+export function combineNotes(backup, here) {
+  const ok = (backup || []).filter((n) => ['id', 'title', 'body'].every((k) => typeof n?.[k] === 'string') && Number.isFinite(n.at));
+  const newer = here.filter((n) => !ok.some((b) => b.id === n.id && b.at > n.at));
+  return mergeNotes(ok, newer, new Set(newer.map((n) => n.id)));
+}
+
+// Read, merge, write under a lock, so two tabs saving at once both keep their changes.
+const write = () => navigator.locks.request('notes', async () => {
+  const saved = (await store.get(KEY))[KEY]?.list || [];
+  const sent = [...dirty];
+  await store.set({ [KEY]: { list: mergeNotes(saved, data.list, dirty), current: data.current } });
+  for (const [id, mark] of sent) if (dirty.get(id) === mark) dirty.delete(id); // edited again meanwhile: still unsaved
+});
 function persist(now = false) {
   clearTimeout(saveT);
-  const go = () => store.set({ [KEY]: data });
+  const go = write;
   if (now) return go();
   saveT = setTimeout(go, 350);
 }
@@ -99,6 +123,7 @@ function edit(patch) {
   const n = cur();
   if (!n) return;
   Object.assign(n, patch, { at: Date.now() });
+  touch(n.id);
   // the note being edited moves to the top
   data.list = [n, ...data.list.filter((x) => x !== n)];
   persist();
@@ -108,6 +133,7 @@ function edit(patch) {
 
 function toggleStar(n) {
   n.star = !n.star;
+  touch(n.id);
   persist();
   glide(() => drawList());
   drawStarMain(true);
@@ -125,7 +151,7 @@ function glide(redraw) {
 
 function dropBlank(except) {
   const before = data.list.length;
-  data.list = data.list.filter((n) => n.id === except || !blank(n));
+  data.list = data.list.filter((n) => n.id === except || !blank(n) || void touch(n.id));
   return before !== data.list.length;
 }
 
@@ -133,6 +159,7 @@ function create() {
   dropBlank();
   const n = { id: uid(), title: '', body: '', at: Date.now() };
   data.list.unshift(n);
+  touch(n.id);
   data.current = n.id;
   persist();
   glide(() => draw());
@@ -155,7 +182,8 @@ async function removeNote(n) {
     await li.animate([{ opacity: 1, height: li.offsetHeight + 'px', transform: 'none' }, { opacity: 0, height: '0px', paddingTop: '0px', paddingBottom: '0px', transform: 'translateX(-24px)' }],
       { duration: 260, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' }).finished.catch(() => {});
   }
-  data.list = data.list.filter((x) => x !== n);
+  data.list = data.list.filter((x) => x.id !== n.id); // by id: another tab's save may have replaced the object
+  touch(n.id);
   if (data.current === n.id) data.current = data.list[0]?.id || null;
   persist(true);
   glide(() => draw());
@@ -249,11 +277,27 @@ export function close() {
   setTimeout(() => { panel.hidden = true; }, 260);
 }
 
-// Another tab changed the notes: pick it up next time (or now, if open and not typing).
+// The notes were saved, here or in another tab: take them in, keeping what isn't saved here yet.
 store.onChange?.((changes) => {
   if (!changes[KEY] || !loaded) return;
-  const typing = panel && !panel.hidden && panel.contains(document.activeElement) && document.activeElement.matches('input, textarea');
-  if (typing) return;
-  data = changes[KEY].newValue || { list: [], current: null };
-  if (panel && !panel.hidden) draw();
+  const field = document.activeElement;
+  const typing = panel && !panel.hidden && panel.contains(field) && field.matches('input, textarea');
+  const saved = changes[KEY].newValue?.list || [];
+  // Deleted elsewhere while you're writing in it: keep it, so your next keys don't land in another note.
+  if (typing && cur() && !saved.some((n) => n.id === data.current)) touch(data.current);
+  data.list = mergeNotes(saved, data.list, dirty);
+  if (!panel || panel.hidden) return;
+  if (!typing) return draw();
+  const n = cur();
+  drawList();
+  drawMeta();
+  drawStarMain();
+  if (!n || dirty.has(n.id)) return;
+  for (const [sel, text] of [['.nt-title', n.title], ['.nt-body', n.body]]) {
+    const el = panel.querySelector(sel);
+    if (el.value === text) continue; // unchanged: leave the cursor alone
+    const { selectionStart: a, selectionEnd: b } = el;
+    el.value = text;
+    el.setSelectionRange(a, b);
+  }
 });

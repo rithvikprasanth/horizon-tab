@@ -22,3 +22,15 @@ export function fmtTime(date, { minutes = true, tz } = {}) {
   const ap = (parts.find((p) => p.type === 'dayPeriod')?.value || '').toLowerCase();
   return showMin ? `${h}:${m} ${ap}` : `${h} ${ap}`;
 }
+
+/** A date as '2026-12-31', in local time (what <input type="date"> uses). */
+export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** Days from today to a '2026-12-31' date; negative once it's past. */
+export function daysTo(key, from = new Date()) {
+  const [y, m, d] = key.split('-').map(Number);
+  return Math.round((new Date(y, m - 1, d) - new Date(from.getFullYear(), from.getMonth(), from.getDate())) / 86400000);
+}
+export function dueLabel(key, from = new Date()) {
+  const n = daysTo(key, from), [y, m, d] = key.split('-').map(Number);
+  return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : n === -1 ? 'Yesterday' : new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}

@@ -58,6 +58,9 @@ See [CHANGELOG.md](CHANGELOG.md) for details.
 - To-do, Notes, Sticky note, Pomodoro, World clock, Weather, Calendar, Events, App folder
 - Gmail accounts: every Gmail account signed in on your browser, one click to each inbox
 - App folders that grow with your apps, or stay a compact square with the rest one click away
+- **Today**: tasks due, calendar events and countdowns in one list
+- To-do tasks can have due dates
+- Pomodoro tells you when time’s up, even with no new tab open, and can block distracting sites while you focus
 - GitHub contributions, GitLab, Jira and Pinterest
 - Snap to a grid or move freely; several sizes; each has its own small settings menu
 
@@ -91,6 +94,9 @@ Works the same way in Edge, Brave, Arc, Opera and Vivaldi.
 - **Track habits:** add **Habits**, then click a day's dot to tick it. The flame is your streak; it only resets once a whole day is missed.
 - **Play 2048:** add **2048**, click the board and use the arrow keys (or WASD), or swipe. While the board is focused, keys go to the game, not the search bar.
 - **Track an exam or deadline:** add the **Countdown** widget, hover it and press **+ Add a date**.
+- **Give a task a due date:** use the calendar button while adding it, or double-click a task. The **Today** widget gathers what’s due.
+- **Block sites while you focus:** Pomodoro’s settings → **Block distracting sites**.
+- **Back up every week:** **Settings → Backup → Weekly backup** (with **Advanced settings** on).
 - **Add a widget:** press **+**, open the Widgets tab and pick one. Right-click a widget, or use its gear, for its settings.
 - **Change the wallpaper:** open **Settings → Wallpaper**.
 - **Change the clock:** open **Settings → Clock** for its position, size and 12/24-hour time. Turn on **Advanced settings** for colour, fade, weight and more.
@@ -126,6 +132,10 @@ Horizon Tab has no backend. It doesn't collect analytics, doesn't use cookies an
 | --- | --- |
 | `storage`, `unlimitedStorage` | Save your settings, notes and wallpapers locally |
 | `favicon` | Show site icons for your apps |
+| `identity` | Open Pinterest's sign-in window, only if you choose to sign in |
+| `alarms`, `notifications` | Tell you when a Pomodoro session ends |
+| `declarativeNetRequest` | Block the sites you list while a focus session runs, only if you turn it on |
+| `downloads` | Save the weekly backup file, only if you turn it on |
 | `geolocation` | Local weather, only if you allow it (you can type a city instead) |
 | Access to all sites | Find app icons from any site you add, read watch progress on streaming sites, and reach the GitLab, Jira, calendar and RSS addresses you type into widgets (these can be any host, so a fixed list isn't possible) |
 
@@ -158,7 +168,7 @@ There's no build step. Edit a file, press **↻ reload** on the extension card, 
 
 Two GitHub Actions are included:
 
-- **Check** (`.github/workflows/check.yml`) runs on every push: it validates `manifest.json` and makes sure every script parses.
+- **Check** (`.github/workflows/check.yml`) runs on every push: it validates `manifest.json` and makes sure every script parses and the tests pass.
 - **Release** (`.github/workflows/release.yml`) runs when you push a tag. Bump `"version"` in `manifest.json`, commit, then `git tag v1.2.0 && git push origin v1.2.0`. It builds `HorizonTab.zip` and publishes a release with it.
 
 The built-in update notice checks this repository's releases (`REPO` in `js/updates.js`), so publishing a release is all it takes for everyone running Horizon Tab to be told about it.

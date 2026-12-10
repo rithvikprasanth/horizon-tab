@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0
+
+### Added
+- **Pomodoro notifications** when a session or break ends, even with no new tab open (`js/background.js`).
+- **Focus blocking**: Pomodoro can block sites you list while a focus session runs. Off by default. Tabs already open on a site aren't closed.
+- **Weekly backup** to Downloads › Horizon Tab. Off by default, in **Settings → Backup**.
+- **Due dates** on to-do tasks, and a **Today** widget with tasks due, calendar events and countdowns.
+
+### Fixed
+- **Importing a backup now brings your notes back.** They were in the file but import skipped them. Notes already here are kept; if both have a note, the newer copy wins.
+- **Notes in several tabs no longer overwrite each other.** A tab you were writing in ignored changes from other tabs, then saved over them. Each tab now saves only the notes it changed.
+- **Pinterest sign-in** works: the manifest was missing the `identity` permission.
+- The Check and Release GitHub Actions are in `.github/workflows`, where GitHub runs them.
+
 ## 1.3.1
 
 ### Fixed

@@ -22,7 +22,7 @@ import { teamWidgets } from './team-widgets.js';
 import { googleWidgets } from './google-widget.js';
 import { marketWidgets } from './market-widget.js';
 import { funWidgets } from './fun-widgets.js';
-import { fmtTime, use24 } from './timefmt.js';
+import { fmtTime, use24, dayKey, dueLabel } from './timefmt.js';
 import { tidyHints } from './settings-ui.js';
 
 // Widgets have no name heading unless their type asks for one (showName: true, e.g. To-do).
@@ -129,12 +129,12 @@ export const WIDGET_TYPES = {
         <div class="todo-progress" hidden><span></span></div>
         <div class="todo-scroll">
           <ul class="todo-list"></ul>
-          <form class="todo-add" hidden><input type="text" placeholder="New task" maxlength="120" aria-label="New task"></form>
+          <form class="todo-add" hidden><input type="text" placeholder="New task" maxlength="120" aria-label="New task"><input type="date" class="todo-date" aria-label="Due date" title="Due date"></form>
         </div>`;
       const scroller = body.querySelector('.todo-scroll');
       const list = body.querySelector('.todo-list');
       const form = body.querySelector('.todo-add');
-      const input = form.querySelector('input');
+      const input = form.querySelector('input'), due = form.querySelector('.todo-date');
       const progress = body.querySelector('.todo-progress');
       const items = () => (d.items = d.items || []);
       const removeDone = () => d.completed === 'remove';
@@ -170,7 +170,13 @@ export const WIDGET_TYPES = {
           li.tabIndex = 0;
           const text = li.querySelector('.todo-text');
           text.textContent = it.text;
-          text.title = it.text + ' · Double-click to edit';
+          text.title = it.text + ' · Double-click to edit or set a due date';
+          if (it.due) {
+            const when = document.createElement('span');
+            when.className = 'todo-due' + (!it.done && it.due < dayKey() ? ' late' : '');
+            when.textContent = dueLabel(it.due);
+            text.append(when);
+          }
           // One click ticks it straight away. A double-click on the text edits it instead
           // (and takes back the tick its first click made).
           li.addEventListener('click', (e) => {
@@ -252,7 +258,14 @@ export const WIDGET_TYPES = {
         field.maxLength = 120;
         field.setAttribute('aria-label', 'Edit task');
         li.draggable = false;
-        text.replaceWith(field);
+        const date = document.createElement('input');
+        date.type = 'date';
+        date.className = 'todo-date';
+        date.value = it.due || '';
+        date.title = 'Due date';
+        date.setAttribute('aria-label', 'Due date');
+        li.classList.add('editing');
+        text.replaceWith(field, date);
         field.focus();
         field.select();
         let over = false;
@@ -260,14 +273,16 @@ export const WIDGET_TYPES = {
           if (over) return;
           over = true;
           const v = field.value.trim();
-          if (keep) { if (v) it.text = v; else d.items = items().filter((x) => x !== it); api.save(); }
+          if (keep) { it.due = date.value || undefined; if (v) it.text = v; else d.items = items().filter((x) => x !== it); api.save(); }
           draw();
         };
-        field.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') { e.preventDefault(); finish(true); }
-          if (e.key === 'Escape') { e.stopPropagation(); finish(false); }
-        });
-        field.addEventListener('blur', () => finish(true));
+        for (const el of [field, date]) {
+          el.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+            if (e.key === 'Escape') { e.stopPropagation(); finish(false); }
+          });
+          el.addEventListener('blur', (e) => { if (e.relatedTarget !== field && e.relatedTarget !== date) finish(true); });
+        }
       }
 
       const reveal = () => requestAnimationFrame(() => { scroller.scrollTop = scroller.scrollHeight; });
@@ -281,15 +296,18 @@ export const WIDGET_TYPES = {
         e.preventDefault();
         const text = input.value.trim();
         if (!text) return;
-        const it = { id: uid(), text, done: false };
+        const it = { id: uid(), text, done: false, due: due.value || undefined };
         if (d.newOnTop) items().unshift(it); else items().push(it);
-        input.value = '';
+        input.value = due.value = '';
         commit();
         input.focus();
         reveal();
       });
-      input.addEventListener('blur', () => { if (!input.value.trim()) setAdding(false); });
-      input.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); input.value = ''; setAdding(false); input.blur(); } });
+      form.addEventListener('focusout', (e) => { if (!input.value.trim() && !form.contains(e.relatedTarget)) { due.value = ''; setAdding(false); } });
+      form.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); form.requestSubmit(); } // with two fields the browser doesn't submit by itself
+        if (e.key === 'Escape') { e.stopPropagation(); input.value = due.value = ''; setAdding(false); e.target.blur(); }
+      });
       draw();
     },
     chips: (w) => [
@@ -1024,7 +1042,8 @@ function fmtHrs(min) {
 
 /* ---------------- layer ---------------- */
 
-export function createWidgetLayer({ layer, getList, save, getBounds, getSettings, apps, modes }) {
+export function createWidgetLayer({ layer, getList, save: saveState, getBounds, getSettings, apps, modes }) {
+  const save = () => { saveState(); document.dispatchEvent(new Event('widgets-saved')); }; // the Today widget listens
   // The area widgets may occupy: below the mode switcher, above the cards and bar.
   const bounds = (opts) => (getBounds ? getBounds(opts) : { left: 8, top: 8, right: innerWidth - 8, bottom: innerHeight - 8 });
   function clampTo(x, y, w, h) {
@@ -1321,7 +1340,8 @@ export function createWidgetLayer({ layer, getList, save, getBounds, getSettings
       openSettings: () => openConnect(w), // empty states ('Choose cities' etc.) open Settings
       folderCap, folderCols, folderRows, fitFolder: (n) => fitFolder(w, n),
       openPicker: (at) => openPicker(w, at),
-      refresh: () => refresh(w),
+      refresh: (other = w) => refresh(other),
+      widgets: getList,
       connect: () => openConnect(w),
       // 'Settings' from inside a widget (e.g. an empty world clock's 'Choose cities')
     });

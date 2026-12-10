@@ -159,3 +159,9 @@ body.overlay .top { padding-top: 18px; }
   background: var(--cc); box-shadow: 0 0 0 1.5px rgba(20,22,24,.55), inset 0 1px 0 rgba(255,255,255,.25);
 }
 .cc-custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; border-radius: 50%; }
+
+/* blocked.html: shown instead of a site blocked during focus */
+.blocked { display: grid; place-items: center; min-height: 100vh; padding: 24px; text-align: center; }
+.blocked h1 { margin: 0; font: 600 44px/1.1 Oswald, Inter, sans-serif; }
+.blocked p { margin: 14px 0 22px; font-size: 16px; color: var(--muted); }
+.blocked a { color: var(--text); text-underline-offset: 4px; }

@@ -10,8 +10,8 @@ import { uiConfirm, uiAlert } from './ui-dialog.js';
 import { createWidgetLayer, WIDGET_TYPES } from './widgets.js';
 import { createSearch, ENGINES } from './search.js';
 import { flip, exit, measure, play, reducedMotion } from './motion.js';
-import { openNotes, NOTES_ICON } from './notes.js';
-import { setClock24 } from './timefmt.js';
+import { openNotes, combineNotes, NOTES_ICON } from './notes.js';
+import { setClock24, dayKey } from './timefmt.js';
 import { loadGoogleAccounts } from './google-widget.js';
 import { checkForUpdate, dismissUpdate, currentVersion, REPO } from './updates.js';
 import { canUpdateInPlace, installUpdate, forgetFolder, folderName, JUST_UPDATED } from './updater.js';
@@ -47,6 +47,7 @@ const DEFAULT_SETTINGS = {
   watchHotstar: true,      // Keep watching: JioHotstar
   modesOn: true,           // false = one mode: no Chill/Work switcher
   splitModes: false,       // "Separate setups": Chill and Work keep their own settings
+  autoBackup: false,       // save a backup file to Downloads every week
   updateCheck: true,       // once a day, ask GitHub whether a newer Horizon Tab is out
   weatherOn: false,        // off until you turn it on (it needs a location)
   weatherUnit: 'celsius',  // 'celsius' | 'fahrenheit'
@@ -105,7 +106,7 @@ function loadClock(st = state) {
 }
 
 // Settings that always stay the same in both modes, even with separate setups.
-const SHARED_KEYS = ['searchEngine', 'searchApps', 'searchNewTab', 'searchRemember', 'searchAnywhere', 'searchHints', 'modesOn', 'splitModes', 'showAdvanced', 'brandfetchId', 'weatherLoc', 'builtinClockTop', 'updateCheck'];
+const SHARED_KEYS = ['searchEngine', 'searchApps', 'searchNewTab', 'searchRemember', 'searchAnywhere', 'searchHints', 'modesOn', 'splitModes', 'showAdvanced', 'brandfetchId', 'weatherLoc', 'builtinClockTop', 'updateCheck', 'autoBackup'];
 
 /**
  * Bring stored state up to date and line it up with the active mode:
@@ -1674,11 +1675,16 @@ const SETTINGS = [
     summary: () => 'Save or restore your apps and settings',
     items: [
       {
-        type: 'buttons', label: 'Backup file', hint: 'Apps, modes and settings (not wallpapers)',
+        type: 'buttons', label: 'Backup file', hint: 'Apps, modes, notes and settings (not wallpapers)',
         buttons: [
           { label: 'Export', onClick: exportBackup },
           { label: 'Import', file: true, accept: 'application/json', onFile: importBackup },
         ],
+      },
+      {
+        type: 'toggle', key: 'autoBackup', label: 'Weekly backup', when: () => canAutoBackup(),
+        hint: () => `Saves a backup file to Downloads › Horizon Tab. ${lastBackup ? 'Last backup: ' + new Date(lastBackup).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'No backup yet'}`,
+        onChange: () => autoBackup(),
       },
       {
         type: 'buttons', label: 'Start over', hint: 'Apps, modes, widgets, notes, wallpapers and settings',
@@ -1762,20 +1768,44 @@ async function resetClock() {
   save(); widgets.reset(); settingsUI.refresh();
 }
 
-async function exportBackup() {
+async function backupBlob() {
   const all = await store.getAll();
-  for (const k of Object.keys(all)) if (/^(pinterest|gitlab|jira|gacc|upd):/.test(k) || k === POP_KEY) delete all[k]; // sign-in and caches stay on this computer
+  for (const k of Object.keys(all)) if (/^(pinterest|gitlab|jira|gacc|upd|backup):/.test(k) || k === POP_KEY) delete all[k]; // sign-in and caches stay on this computer
   // The Events widget's calendar link is a secret address (anyone with it can read the calendar):
   // it stays on this computer too. After a restore, the widget asks to connect again.
   for (const p of all.state?.profiles || []) {
     for (const w of p.widgets || []) if (w.type === 'agenda' && w.data?.url) { w.data = { ...w.data }; delete w.data.url; }
   }
-  const blob = new Blob([JSON.stringify({ betterTab: 1, ...all }, null, 1)], { type: 'application/json' });
+  return new Blob([JSON.stringify({ betterTab: 1, ...all }, null, 1)], { type: 'application/json' });
+}
+let lastBackup = 0;
+async function noteBackup() {
+  lastBackup = Date.now();
+  await store.set({ 'backup:last': lastBackup });
+  settingsUI.refresh();
+}
+const canAutoBackup = () => !!globalThis.chrome?.downloads;
+/** Once a week, if it's on. Locked, so several tabs opening at once make one file. */
+const autoBackup = () => navigator.locks.request('backup', async () => {
+  lastBackup = (await store.get('backup:last'))['backup:last'] || 0;
+  if (!state.settings.autoBackup || !canAutoBackup() || Date.now() - lastBackup < 7 * 24 * 60 * 60 * 1000) return;
+  const url = URL.createObjectURL(await backupBlob());
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  const id = await chrome.downloads.download({ url, filename: `Horizon Tab/horizon-tab-backup-${dayKey()}.json`, conflictAction: 'overwrite', saveAs: false });
+  // Only counts once the file is really saved.
+  let file;
+  for (let i = 0; i < 100 && (file = (await chrome.downloads.search({ id }))[0])?.state === 'in_progress'; i++) await new Promise((r) => setTimeout(r, 200));
+  if (file?.state !== 'complete') throw new Error(`download ${file?.error || file?.state || 'not found'}`);
+  await noteBackup();
+}).catch((e) => note('weekly backup failed', e));
+async function exportBackup() {
+  const blob = await backupBlob();
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'horizon-tab-backup.json'; // the file still says betterTab: 1 so old backups import
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  await noteBackup();
 }
 async function resetEverything() {
   if (!(await uiConfirm({
@@ -1795,8 +1825,12 @@ async function importBackup(file) {
   try {
     const data = JSON.parse(await file.text());
     if (!data.state?.profiles) throw new Error();
-    // keep only real saved data: the main state and prefixed keys like icon:, watch:, wx:
-    for (const k of Object.keys(data)) if (k !== 'state' && !k.includes(':')) delete data[k];
+    // keep only real saved data: the main state, notes and prefixed keys like icon:, watch:, wx:
+    for (const k of Object.keys(data)) if (k !== 'state' && k !== 'notes' && !k.includes(':')) delete data[k];
+    if (Array.isArray(data.notes?.list)) {
+      const here = (await store.get('notes')).notes?.list || [];
+      data.notes = { list: combineNotes(data.notes.list, here), current: null };
+    } else delete data.notes;
     await store.set(data);
     location.reload();
   } catch {
@@ -2838,6 +2872,7 @@ async function boot() {
   setTimeout(showWidgetsFirst, 1500); // and widgets show even if something above got stuck
   setTimeout(() => showUpdate(), 1500); // after the page has settled
   setTimeout(() => sayUpdated(), 900);
+  setTimeout(autoBackup, 3000);
 
   setTimeout(() => { booted = true; }, 600);
   // Notes opens from its tile, search or a folder via #notes.
