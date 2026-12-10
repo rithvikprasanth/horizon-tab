@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1
+
+### Changed
+- Tidied **Settings → About** and the extension description.
+- New project page with screenshots.
+
 ## 1.4.0
 
 ### Added

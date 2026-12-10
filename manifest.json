@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Horizon Tab",
   "author": "Rithvik M P",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "A calm, TV-style new tab with a clock behind the landscape, a dock of your apps, and widgets for study and work.",
   "chrome_url_overrides": {
     "newtab": "newtab.html"
