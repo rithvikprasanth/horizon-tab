@@ -45,6 +45,11 @@ const write = () => navigator.locks.request('notes', async () => {
   await store.set({ [KEY]: { list: mergeNotes(saved, data.list, dirty), current: data.current } });
   for (const [id, mark] of sent) if (dirty.get(id) === mark) dirty.delete(id); // edited again meanwhile: still unsaved
 });
+/** Save a note from outside the Notes app (the right-click menu). Open tabs pick it up by themselves. */
+export const addNote = (title, body) => navigator.locks.request('notes', async () => {
+  const saved = (await store.get(KEY))[KEY];
+  await store.set({ [KEY]: { current: null, ...saved, list: [{ id: uid(), title, body, at: Date.now() }, ...(saved?.list || [])] } });
+});
 function persist(now = false) {
   clearTimeout(saveT);
   const go = write;
@@ -247,6 +252,13 @@ function draw() {
   const ed = panel.querySelector('.nt-editor');
   if (n && ed.dataset.id !== n.id && !reducedMotion()) ed.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
   ed.dataset.id = n?.id || '';
+}
+
+/** Notes with every one of these words in them, the ones with a match in the title first. */
+export function findNotes(words) {
+  const has = (text) => words.every((w) => text.toLowerCase().includes(w));
+  const hits = ordered().filter((n) => has(`${n.title}\n${n.body}`));
+  return [...hits.filter((n) => has(titleOf(n))), ...hits.filter((n) => !has(titleOf(n)))];
 }
 
 /** Open Notes; with an id, open that note. With { create: true }, start a new one. */

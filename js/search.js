@@ -1,6 +1,6 @@
-// Search bar: one box for your apps and the web.
-// Typing shows matching apps; Enter opens the top app, or searches with the
-// chosen service. Shift+Enter always searches. The chosen service is remembered.
+// Search bar: one box for your apps, notes, tasks and the web.
+// Typing shows what matches; Enter opens the top app, or searches with the
+// chosen service. Notes and tasks never take Enter unless you pick one. Shift+Enter always searches. The chosen service is remembered.
 
 export const ENGINES = [
   { id: 'google', ph: 'Search Google or jump to an app', name: 'Google', host: 'google.com', url: (q) => `https://www.google.com/search?q=${q}` },
@@ -25,6 +25,9 @@ const ICON = {
   search: '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l4.5 4.5"/></g></svg>',
   chev: '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M7 10l5 5 5-5"/></svg>',
   check: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  note: '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M6 3.5h9l4 4V20a.5.5 0 0 1-.5.5h-12A.5.5 0 0 1 6 20zM9.5 12h6M9.5 16h4"/></svg>',
+  task: '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4.5" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>',
+  done: '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M8 4h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zM8.3 12.3l2.5 2.5 5-5.2"/></svg>',
   arrow: '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12h13M13 6l6 6-6 6"/></svg>',
 };
 
@@ -46,13 +49,16 @@ function score(app, q) {
   return i === q.length ? 30 : 0;                                   // letters in order
 }
 
-export function createSearch({ root, getApps, iconFor, getEngine, setEngine, getOptions = () => ({}) }) {
+export function createSearch({ root, getApps, iconFor, getEngine, setEngine, getOptions = () => ({}), getFound = () => [], onOpen = async () => {} }) {
   root.innerHTML = `
-    <div class="sr-results" id="srResults" aria-live="polite"><div class="sr-label">Apps</div><div class="sr-apps" role="listbox"></div></div>
+    <div class="sr-results" id="srResults" aria-live="polite">
+      <div class="sr-label">Apps</div><div class="sr-apps" role="listbox" aria-label="Apps"></div>
+      <div class="sr-label">Notes and tasks</div><div class="sr-found" role="listbox" aria-label="Notes and tasks"></div>
+    </div>
     <div class="sr-menu" id="srMenu" role="listbox" aria-label="Search with"></div>
     <div class="sr-bar">
       <span class="sr-glass-icon">${ICON.search}</span><button type="button" class="sr-engine" aria-label="Choose where to search" aria-haspopup="listbox"><span class="sr-ename"></span><span class="sr-chev">${ICON.chev}</span></button>
-      <input type="text" class="sr-input" placeholder="Search" spellcheck="false" autocomplete="off" aria-label="Search apps and the web">
+      <input type="text" class="sr-input" placeholder="Search" spellcheck="false" autocomplete="off" aria-label="Search apps, notes, tasks and the web">
       <span class="sr-go" aria-hidden="true">${ICON.arrow}</span>
     </div>
     <div class="sr-hint"><div class="sr-hint-inner"></div></div>`;
@@ -62,10 +68,12 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, get
   const engineName = engineBtn.querySelector('.sr-ename');
   const menu = root.querySelector('.sr-menu');
   const results = root.querySelector('.sr-results');
-  const appsBox = results.querySelector('.sr-apps');
+  const appsBox = results.querySelector('.sr-apps'), foundBox = results.querySelector('.sr-found');
   const hint = root.querySelector('.sr-hint-inner');
-  let matches = [];
-  let sel = 0;            // index in matches; matches.length = the "search" option
+  let matches = [], found = []; // apps, then notes and tasks: { kind, title, sub, open() }
+  const count = () => matches.length + found.length;
+  const first = () => (matches.length ? 0 : count()); // what Enter does until you pick something else
+  let sel = 0;            // index in matches then found; count() = the "search" option
   let lastKey = '';
 
   const engine = () => ENGINES.find((e) => e.id === getEngine()) || ENGINES[0];
@@ -93,13 +101,14 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, get
     void bar.offsetWidth;
     bar.classList.add('squish');
     paintEngine();
+    onOpen().then(() => { if (input.value.trim()) update(); });
   }
   function close(force = false) {
     if (!force && input.value.trim()) return;
     hidePlaceholder();
     root.classList.remove('open', 'menu-open', 'has-results');
     if (force) input.value = '';
-    matches = [];
+    matches = found = [];
     paintEngine();
     renderHint();
   }
@@ -135,16 +144,32 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, get
   /* ---------- results ---------- */
   function update() {
     const q = input.value.trim().toLowerCase();
-    const key = q;
+    const key = q, before = count();
     matches = q && getOptions().apps !== false ? getApps()
       .map((a) => ({ a, s: score(a, q) }))
       .filter((x) => x.s > 0)
       .sort((x, y) => y.s - x.s)
       .slice(0, 7)
       .map((x) => x.a) : [];
-    if (key !== lastKey) sel = 0;
+    found = q.length > 1 && getOptions().apps !== false ? getFound(q.split(/\s+/)) : [];
+    if (key !== lastKey || count() !== before) sel = first();
     lastKey = key;
-    root.classList.toggle('has-results', matches.length > 0);
+    root.classList.toggle('has-results', count() > 0);
+    appsBox.hidden = appsBox.previousElementSibling.hidden = !matches.length;
+    foundBox.hidden = foundBox.previousElementSibling.hidden = !found.length;
+    foundBox.replaceChildren(...found.map((f, i) => {
+      const b = document.createElement('button'), on = matches.length + i === sel;
+      b.type = 'button';
+      b.className = 'sr-row' + (on ? ' sel' : '');
+      b.setAttribute('role', 'option');
+      b.setAttribute('aria-selected', String(on));
+      b.innerHTML = `${ICON[f.kind]}<b></b><span></span>`;
+      b.querySelector('b').textContent = f.title;
+      b.querySelector('span').textContent = f.sub;
+      b.addEventListener('mousedown', (e) => e.preventDefault());
+      b.addEventListener('click', () => pick(f));
+      return b;
+    }));
     const prev = new Map([...appsBox.children].map((el, i) => [el.dataset.url, { el, i }]));
     const next = matches.map((a, i) => {
       const had = prev.get(a.url);
@@ -176,14 +201,15 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, get
     const e = engine();
     if (!q || getOptions().hints === false) { hint.innerHTML = ''; root.classList.remove('has-hint'); return; }
     root.classList.add('has-hint');
-    const app = matches[sel];
+    const app = matches[sel] || found[sel - matches.length];
     hint.innerHTML = app
       ? `Press <kbd>Enter</kbd> to open <b></b><span class="sr-sep">·</span><kbd>Shift</kbd> <kbd>Enter</kbd> to search ${e.name}`
-      : `Press <kbd>Enter</kbd> to search ${e.name}`;
-    if (app) hint.querySelector('b').textContent = app.name;
+      : `Press <kbd>Enter</kbd> to search ${e.name}${count() ? '<span class="sr-sep">·</span><kbd>Tab</kbd> to pick a result' : ''}`;
+    if (app) hint.querySelector('b').textContent = app.name || (app.title.length > 32 ? app.title.slice(0, 31) + '…' : app.title);
   }
 
   /* ---------- go ---------- */
+  function pick(f) { close(true); input.blur(); f.open(); }
   function go(url) {
     if (getOptions().newTab) { window.open(url, '_blank', 'noopener'); close(true); input.blur(); } else location.assign(url);
   }
@@ -205,18 +231,21 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, get
   input.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') {
       ev.preventDefault();
-      const app = matches[sel];
-      if (app && !ev.shiftKey) go(app.url); else search();
+      const app = matches[sel], item = found[sel - matches.length];
+      if (ev.shiftKey || !(app || item)) search(); else if (app) go(app.url); else pick(item);
     } else if (ev.key === 'Escape') {
       ev.preventDefault();
       if (root.classList.contains('menu-open')) { root.classList.remove('menu-open'); return; }
       close(true); input.blur();
-    } else if ((ev.key === 'ArrowRight' && input.selectionStart === input.value.length && matches.length) || (ev.key === 'Tab' && !ev.shiftKey && matches.length)) {
+    } else if (count()) {
+      // Left and right only move between results at the end of the text, and left only once you've picked one.
+      const end = input.selectionStart === input.value.length;
+      const next = ev.key === 'ArrowDown' || (ev.key === 'Tab' && !ev.shiftKey) || (ev.key === 'ArrowRight' && end);
+      const back = ev.key === 'ArrowUp' || (ev.key === 'Tab' && ev.shiftKey) || (ev.key === 'ArrowLeft' && end && sel !== first());
+      if (!next && !back) return;
       ev.preventDefault();
-      sel = (sel + 1) % (matches.length + 1); update();
-    } else if ((ev.key === 'ArrowLeft' && input.selectionStart === input.value.length && sel > 0) || (ev.key === 'Tab' && ev.shiftKey && matches.length)) {
-      ev.preventDefault();
-      sel = (sel - 1 + matches.length + 1) % (matches.length + 1); update();
+      sel = (sel + (next ? 1 : count())) % (count() + 1);
+      update();
     }
   });
   input.addEventListener('blur', () => setTimeout(() => {

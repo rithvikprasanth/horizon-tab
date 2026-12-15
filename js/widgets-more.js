@@ -5,6 +5,7 @@ import { openNotes, listNotes, titleOf, snippetOf, when, NOTES_LOGO } from './no
 import { fetchForecast, searchCities, currentPosition, iconSvg, iconColor, skyOf, describe, kindOf } from './weather.js';
 import { fmtTime as fmtClock, dayKey, daysTo, dueLabel } from './timefmt.js';
 import { DEFAULT_SITES } from './focus.js';
+import { tick, remember } from './tasks.js';
 
 // Parse fetched HTML without tripping the page's Content Security Policy. DOMParser never runs
 // scripts, but Chrome still logs a CSP error for every inline handler (onload=, onclick=…) it meets,
@@ -252,7 +253,13 @@ export const extraWidgets = {
       heroDel.textContent = '×';
       $('.cd-hero').append(heroDel);
 
-      function remove(it) { d.items = d.items.filter((x) => x !== it); api.save(); paint(); }
+      function remove(it) {
+        const at = d.items.indexOf(it);
+        d.items = d.items.filter((x) => x !== it);
+        api.save();
+        paint();
+        api.undo('Date removed', (now) => now.items.splice(at, 0, it));
+      }
       function openForm(on) {
         form.hidden = !on;
         plus.hidden = on;
@@ -340,10 +347,11 @@ export const extraWidgets = {
           ...tasks.map(([x, it]) => row(it.due < today ? dueLabel(it.due) : '', it.text, {
             late: it.due < today,
             tick: () => {
-              if (x.data.completed === 'remove' || x.data.completed === 'hide') x.data.items = x.data.items.filter((y) => y !== it);
-              else it.done = true;
+              const back = remember(x.data, [it]);
+              const went = tick(x.data, it);
               api.save();
               api.refresh(x); // the To-do it came from
+              api.undo(went === 'moved' ? `Done. Next: ${dueLabel(it.due)}` : 'Task done', back, x);
             },
           })),
           ...day.map((ev) => row(ev.allDay ? 'All day' : fmtClock(ev.start, { minutes: 'auto' }), ev.title)),

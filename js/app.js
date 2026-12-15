@@ -10,8 +10,9 @@ import { uiConfirm, uiAlert } from './ui-dialog.js';
 import { createWidgetLayer, WIDGET_TYPES } from './widgets.js';
 import { createSearch, ENGINES } from './search.js';
 import { flip, exit, measure, play, reducedMotion } from './motion.js';
-import { openNotes, combineNotes, NOTES_ICON } from './notes.js';
-import { setClock24, dayKey } from './timefmt.js';
+import { openNotes, combineNotes, addNote, listNotes, findNotes, titleOf, snippetOf, NOTES_ICON } from './notes.js';
+import { setClock24, dayKey, dueLabel } from './timefmt.js';
+import { taskLists } from './tasks.js';
 import { loadGoogleAccounts } from './google-widget.js';
 import { checkForUpdate, dismissUpdate, currentVersion, REPO } from './updates.js';
 import { canUpdateInPlace, installUpdate, forgetFolder, folderName, JUST_UPDATED } from './updater.js';
@@ -106,7 +107,7 @@ function loadClock(st = state) {
 }
 
 // Settings that always stay the same in both modes, even with separate setups.
-const SHARED_KEYS = ['searchEngine', 'searchApps', 'searchNewTab', 'searchRemember', 'searchAnywhere', 'searchHints', 'modesOn', 'splitModes', 'showAdvanced', 'brandfetchId', 'weatherLoc', 'builtinClockTop', 'updateCheck', 'autoBackup'];
+const SHARED_KEYS = ['searchEngine', 'searchApps', 'searchNewTab', 'searchRemember', 'searchAnywhere', 'searchHints', 'modesOn', 'splitModes', 'showAdvanced', 'brandfetchId', 'weatherLoc', 'builtinClockTop', 'updateCheck', 'autoBackup', 'taskReminder'];
 
 /**
  * Bring stored state up to date and line it up with the active mode:
@@ -1490,7 +1491,7 @@ const SETTINGS = [
     id: 'search',
     title: 'Search',
     icon: ICON.search,
-    summary: () => (!searchShown() ? (modesOn() ? `Off in ${profile().name}` : 'Off') : `${(ENGINES.find((e) => e.id === state.settings.searchEngine) || ENGINES[0]).name}${state.settings.searchApps === false ? '' : ' · finds your apps too'}`),
+    summary: () => (!searchShown() ? (modesOn() ? `Off in ${profile().name}` : 'Off') : `${(ENGINES.find((e) => e.id === state.settings.searchEngine) || ENGINES[0]).name}${state.settings.searchApps === false ? '' : ' · finds your apps, notes and tasks'}`),
     items: [
       {
         type: 'toggle', label: 'Show search bar',
@@ -1513,8 +1514,8 @@ const SETTINGS = [
         get: () => state.settings.searchRemember !== false, set: (v) => { state.settings.searchRemember = v; save(); },
       },
       {
-        type: 'toggle', label: 'Find my apps', advanced: true, when: () => searchShown(),
-        hint: 'Show your apps that match as you type',
+        type: 'toggle', label: 'Find my apps, notes and tasks', advanced: true, when: () => searchShown(),
+        hint: 'Show the ones that match as you type',
         get: () => state.settings.searchApps !== false, set: (v) => { state.settings.searchApps = v; save(); }, onChange: () => searchUI.refresh(),
       },
       {
@@ -1763,7 +1764,7 @@ async function resetClock() {
 
 async function backupBlob() {
   const all = await store.getAll();
-  for (const k of Object.keys(all)) if (/^(pinterest|gitlab|jira|gacc|upd|backup):/.test(k) || k === POP_KEY) delete all[k]; // sign-in and caches stay on this computer
+  for (const k of Object.keys(all)) if (/^(pinterest|gitlab|jira|gacc|upd|backup|remind):/.test(k) || k === POP_KEY) delete all[k]; // sign-in and caches stay on this computer
   // The Events widget's calendar link is a secret address (anyone with it can read the calendar):
   // it stays on this computer too. After a restore, the widget asks to connect again.
   for (const p of all.state?.profiles || []) {
@@ -1965,7 +1966,7 @@ function applyClockTop(v = currentClockTop()) {
   root.setProperty('--clock-top', (y + (v / 100) * dh) + 'px');
   root.setProperty('--wall-h', dh + 'px');
 }
-addEventListener('resize', () => applyClockTop());
+addEventListener('resize', () => { if (state) applyClockTop(); }); // state is still loading for a moment
 const wallBg = $('#wallBg'), wallFg = $('#wallFg');
 let shownWall = null;
 let wallUrls = [];
@@ -2660,6 +2661,8 @@ const searchUI = createSearch({
     return order.flatMap((p) => p.apps).filter((a) => (seen.has(a.url) ? false : seen.add(a.url)));
   },
   iconFor: (a) => iconSrc(a),
+  onOpen: listNotes, // loads them the first time
+  getFound: findItems,
   // With "Remember last service" off, a pick in the bar lasts for this tab only.
   getEngine: () => tabEngine || state?.settings?.searchEngine || 'google',
   setEngine: (id) => { if (state.settings.searchRemember === false) tabEngine = id; else { tabEngine = null; state.settings.searchEngine = id; save(); } },
@@ -2670,6 +2673,40 @@ const searchUI = createSearch({
     hints: state?.settings?.searchHints !== false,
   }),
 });
+/** Notes and tasks with every one of these words: up to three of each, unfinished tasks first. */
+function findItems(words) {
+  const tasks = taskLists(state).flatMap(({ mode, widget }) => (widget.data.items || [])
+    .filter((it) => words.every((w) => it.text.toLowerCase().includes(w)))
+    .map((it) => ({
+      kind: it.done ? 'done' : 'task', title: it.text, open: () => showTask(mode.id, widget.id, it.id),
+      sub: [it.done ? 'Done' : it.due && dueLabel(it.due), widget.data.title || 'To-do', mode.id !== state.activeProfile && mode.name].filter(Boolean).join(' · '),
+    })));
+  return [
+    ...[...tasks.filter((t) => t.kind === 'task'), ...tasks.filter((t) => t.kind === 'done')].slice(0, 3),
+    ...findNotes(words).slice(0, 3).map((n) => ({ kind: 'note', title: titleOf(n), sub: snippetOf(n), open: () => openNotes(n.id) })),
+  ];
+}
+/** Tasks saved from other pages by right-click go in the first To-do list. One tab takes them, once. */
+const takeInbox = () => navigator.locks.request('inbox', async () => {
+  const { inbox } = await store.get('inbox');
+  if (!inbox?.length) return;
+  const first = () => taskLists(state)[0]?.widget.data;
+  if (!first()) widgets.add('todo');
+  const list = first();
+  if (list) {
+    const add = inbox.map(({ text, url }) => ({ id: uid(), text, url, done: false }));
+    list.items = list.newOnTop ? [...add.reverse(), ...(list.items || [])] : [...(list.items || []), ...add];
+    await store.set({ state, inbox: [] });
+  } else { // no list and no room for one
+    for (const t of inbox) await addNote(t.text, t.url || '');
+    await store.set({ inbox: [] });
+  }
+}).catch((e) => note('saved tasks not added yet', e));
+async function showTask(modeId, widgetId, itemId) {
+  await switchMode(modeId);
+  if (state.settings.widgetsShown === false) { state.settings.widgetsShown = true; applyWidgetsShown(); save(); }
+  widgets.showItem(widgetId, itemId);
+}
 function applySearchOn() {
   const hide = !searchShown(); // per mode
   if (searchEl.hidden === hide) return;
@@ -2681,9 +2718,10 @@ function applySearchOn() {
 const widgetLayer = $('#widgetLayer');
 // Edge stacks stop just above the bar and the Keep watching cards.
 function updateWidgetBounds() {
+  if (!state) return;
   const top = dockStack.getBoundingClientRect().top;
   widgetLayer.style.setProperty('--w-bottom', Math.max(120, innerHeight - top + 14) + 'px');
-  if (state) widgets.render(); // the grid ends just above the bar
+  widgets.render(); // the grid ends just above the bar
 }
 addEventListener('resize', updateWidgetBounds);
 new ResizeObserver(updateWidgetBounds).observe(dockStack);
@@ -2703,10 +2741,11 @@ const widgets = createWidgetLayer({
   layer: widgetLayer,
   getList: () => (profile().widgets = profile().widgets || []),
   save,
-  getSettings: () => state.settings,
+  getSettings: () => state?.settings,
   apps: { all: () => profile().apps, onBar: barApps, icon: iconSrc, changed: () => renderDock() },
   // The other modes, for a widget's right-click "Move to …".
   modes: {
+    current: () => state.activeProfile,
     others: () => (modesOn() ? state.profiles.filter((p) => p.id !== state.activeProfile).map((p) => ({ id: p.id, name: p.name })) : []),
     listOf: (id) => { const p = state.profiles.find((x) => x.id === id); return p ? (p.widgets = p.widgets || []) : null; },
   },
@@ -2866,6 +2905,7 @@ async function boot() {
   setTimeout(() => showUpdate(), 1500); // after the page has settled
   setTimeout(() => sayUpdated(), 900);
   setTimeout(autoBackup, 3000);
+  takeInbox();
 
   setTimeout(() => { booted = true; }, 600);
   // Notes opens from its tile, search or a folder via #notes.
@@ -2879,6 +2919,7 @@ async function boot() {
   // Keep several open tabs in sync, and pick up Prime Video progress live.
   store.onChange(async (changes) => {
     if (Object.keys(changes).some((k) => k.startsWith('watch:') && k !== 'watch:netflix-art')) renderContinue();
+    if (changes.inbox?.newValue?.length) takeInbox();
     if (!changes.state || selfWrite) return;
     const fresh = (await store.get('state')).state;
     if (!fresh) return;
@@ -2896,7 +2937,10 @@ async function boot() {
     applySearchOn();
     searchUI.refresh();
     renderProfiles();
-    if (!document.activeElement?.closest?.('.widget')) widgets.reset();
+    // Leave the widget you're in alone, unless it's the one the other tab changed.
+    const mine = document.activeElement?.closest?.('.widget')?.dataset.id;
+    const saved = (st) => JSON.stringify(st?.profiles?.flatMap((p) => p.widgets || []).find((w) => w.id === mine));
+    widgets.reset(mine && saved(changes.state.oldValue) === saved(changes.state.newValue) ? mine : undefined);
     if (!document.querySelector('dialog[open]')) renderDock();
     loadIcons(state.profiles.flatMap((p) => p.apps)); // folders in other spots catch up too
   });

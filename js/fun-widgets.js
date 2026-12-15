@@ -96,7 +96,13 @@ const habits = {
         del.className = 'hb-del';
         del.textContent = '×';
         del.setAttribute('aria-label', `Remove ${h.name}`);
-        del.addEventListener('click', () => { d.habits = d.habits.filter((x) => x !== h); api.save(); draw(); });
+        del.addEventListener('click', () => {
+          const at = d.habits.indexOf(h);
+          d.habits = d.habits.filter((x) => x !== h);
+          api.save();
+          draw();
+          api.undo('Habit removed', (now) => now.habits.splice(at, 0, h));
+        });
         li.append(name, dots, streak, del);
         return li;
       }));

@@ -35,7 +35,7 @@ A clock that sits behind the landscape, your apps in a dock, and widgets that ke
 | Widget | What it does |
 | --- | --- |
 | **Today** | Tasks due, calendar events and upcoming dates in one list |
-| **To-do** | Checklists with due dates, stars and drag to reorder |
+| **To-do** | Checklists with due dates, repeating tasks, a daily reminder and undo |
 | **Pomodoro** | Focus timer that notifies you when time's up and can block distracting sites |
 | **Countdown** | Days left to exams, deadlines and trips |
 | **Habits** | Daily ticks, the last seven days and streaks |
@@ -73,7 +73,8 @@ Choose from four built-in wallpapers, or use your own photo. The **3D Wallpaper 
 <img src="docs/screenshots/settings.jpg" width="900" alt="The settings panel, showing the wallpaper choices">
 
 - **Dock:** paste a link and its name and icon are found for you. Use it as a bar or a drawer.
-- **Search:** start typing anywhere to search your apps and the web, with Google, Claude, ChatGPT, Perplexity and more.
+- **Search:** start typing anywhere to search your apps, notes, tasks and the web, with Google, Claude, ChatGPT, Perplexity and more.
+- **Save from any page:** right-click a page, link or selected text to add it to To-do or Notes.
 - **Keep watching:** pick up where you left off on Prime Video, Netflix and JioHotstar.
 - **Backups:** export your apps, notes and settings to a file, or save one automatically every week.
 - **Night mode:** dims the page for late evenings.
@@ -144,7 +145,8 @@ Horizon Tab has no backend. It doesn't collect analytics, doesn't use cookies an
 | `storage`, `unlimitedStorage` | Save your settings, notes and wallpapers locally |
 | `favicon` | Show site icons for your apps |
 | `identity` | Open Pinterest's sign-in window, only if you choose to sign in |
-| `alarms`, `notifications` | Tell you when a Pomodoro session ends |
+| `alarms`, `notifications` | Tell you when a Pomodoro session ends, remind you about due tasks, and confirm what you save |
+| `contextMenus` | Add the right-click options that save a page, link or selected text |
 | `declarativeNetRequest` | Block the sites you list while a focus session runs, only if you turn it on |
 | `downloads` | Save the weekly backup file, only if you turn it on |
 | `geolocation` | Local weather, only if you allow it (you can type a city instead) |
@@ -163,8 +165,9 @@ horizon-tab/
 │   ├── widgets*.js      The widget layer and every widget type
 │   ├── market-widget.js Market widget: indices, stocks, fund NAVs
 │   ├── fun-widgets.js   Habits and 2048
+│   ├── tasks.js         To-do rules: repeats, undo, what is due
 │   ├── notes.js         The Notes app
-│   ├── background.js    Pomodoro alerts and site blocking
+│   ├── background.js    Alerts, reminders, site blocking and the right-click menu
 │   ├── search.js        Search bar and engines
 │   ├── engine.js        3D Wallpaper Engine (depth model + cut-out)
 │   ├── palette.js       Clock colours picked from a picture

@@ -8,6 +8,7 @@
 //   optional settings(widget) → extra rows for the widget's gear menu, each one of
 //     { label, get(), set(v) }                 a toggle
 //     { label, text: true, get(), set(v) }     a text field
+//     { label, time: true, get(), set(v) }     a time, 'HH:MM'
 //     { label, run() }                         a button (closes the menu)
 // Every widget uses the same four sizes on one grid. Do not invent a new width.
 //   2×2 small square, 2×4 wide (4 cells across, 2 down), 4×4 large square, 6×4 extra wide.
@@ -24,6 +25,7 @@ import { marketWidgets } from './market-widget.js';
 import { funWidgets } from './fun-widgets.js';
 import { fmtTime, use24, dayKey, dueLabel } from './timefmt.js';
 import { tidyHints } from './settings-ui.js';
+import { tick, remember, reminderTime } from './tasks.js';
 
 // Widgets have no name heading unless their type asks for one (showName: true, e.g. To-do).
 // A type with its own switch (ownName, e.g. App folder) lets each widget choose.
@@ -69,6 +71,24 @@ function lookOf(w) {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
+
+const REPEATS = { day: 'Every day', week: 'Every week', month: 'Every month' };
+const REPEAT_PICK = `<select class="todo-repeat" aria-label="Repeat" title="Repeat"><option value="">Doesn’t repeat</option>${Object.entries(REPEATS).map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>`;
+// Repeating needs a date: picking a repeat fills in today, and clearing the date stops the repeat.
+function pairDates(date, repeat) {
+  const show = () => repeat.classList.toggle('on', !!repeat.value);
+  repeat.addEventListener('change', () => { if (repeat.value && !date.value) date.value = dayKey(); show(); });
+  date.addEventListener('change', () => { if (!date.value) repeat.value = ''; show(); });
+  show();
+}
+function schedule(it, due, repeat) {
+  if (!due || !repeat) delete it.from;
+  else if (!it.from || due !== it.due || repeat !== it.repeat) it.from = due; // the date its repeats count from
+  it.due = due || undefined;
+  it.repeat = (due && repeat) || undefined;
+  if (it.repeat) it.done = false;
+  return it;
+}
 
 const ICONS = {
   todo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.2l2.3 2.3 4.7-4.9"/></svg>',
@@ -129,15 +149,15 @@ export const WIDGET_TYPES = {
         <div class="todo-progress" hidden><span></span></div>
         <div class="todo-scroll">
           <ul class="todo-list"></ul>
-          <form class="todo-add" hidden><input type="text" placeholder="New task" maxlength="120" aria-label="New task"><input type="date" class="todo-date" aria-label="Due date" title="Due date"></form>
+          <form class="todo-add" hidden><input type="text" placeholder="New task" maxlength="120" aria-label="New task"><input type="date" class="todo-date" aria-label="Due date" title="Due date">${REPEAT_PICK}</form>
         </div>`;
       const scroller = body.querySelector('.todo-scroll');
       const list = body.querySelector('.todo-list');
       const form = body.querySelector('.todo-add');
-      const input = form.querySelector('input'), due = form.querySelector('.todo-date');
+      const input = form.querySelector('input'), due = form.querySelector('.todo-date'), repeat = form.querySelector('.todo-repeat');
+      pairDates(due, repeat);
       const progress = body.querySelector('.todo-progress');
       const items = () => (d.items = d.items || []);
-      const removeDone = () => d.completed === 'remove';
       let dragId = null;
 
       // Starred first, then the list's own order; finished tasks sink to the bottom.
@@ -147,14 +167,25 @@ export const WIDGET_TYPES = {
       }
       const commit = () => { api.save(); draw(); };
       // A finished task is crossed off first, then sinks or goes away.
+      let last = null; // the latest tick, so a double-click can take it back
       function toggle(li, it) {
-        it.done = !it.done;
+        const back = remember(d, [it]);
+        const went = tick(d, it);
+        last = { it, back };
         api.save();
-        li.classList.toggle('done', it.done);
+        const ticked = it.done || !!went;
+        li.classList.toggle('done', ticked);
         clearTimeout(li.settle);
-        li.settle = setTimeout(() => {
-          if (it.done && removeDone()) { d.items = items().filter((x) => x !== it); commit(); } else draw();
-        }, it.done ? 320 : 0); // a moment to see the tick, then it sinks
+        li.settle = setTimeout(() => { // a moment to see the tick, then it sinks, moves on or goes
+          draw();
+          if (went) api.undo(went === 'moved' ? `Done. Next: ${dueLabel(it.due)}` : 'Task done', back);
+        }, ticked ? 320 : 0);
+      }
+      function drop(it) {
+        const back = remember(d, [it]);
+        d.items = items().filter((x) => x !== it);
+        commit();
+        api.undo('Task deleted', back);
       }
 
       function draw() {
@@ -164,6 +195,7 @@ export const WIDGET_TYPES = {
           const li = document.createElement('li');
           li.className = 'todo-item' + (it.done ? ' done' : '') + (it.star ? ' starred' : '');
           li.draggable = true;
+          li.dataset.item = it.id;
           li.innerHTML = `<span class="todo-check" aria-hidden="true"></span><span class="todo-text"></span><button type="button" class="todo-star" aria-pressed="${!!it.star}" aria-label="${it.star ? 'Unstar task' : 'Star task'}">${ICONS.star}</button><button type="button" class="todo-del" aria-label="Delete task">${ICONS.x}</button>`;
           li.setAttribute('role', 'checkbox');
           li.setAttribute('aria-checked', String(!!it.done));
@@ -175,22 +207,29 @@ export const WIDGET_TYPES = {
             const when = document.createElement('span');
             when.className = 'todo-due' + (!it.done && it.due < dayKey() ? ' late' : '');
             when.textContent = dueLabel(it.due);
+            if (it.repeat) when.insertAdjacentHTML('beforeend', ` <span role="img" aria-label="${REPEATS[it.repeat]}" title="${REPEATS[it.repeat]}">↻</span>`);
             text.append(when);
+          }
+          if (/^https?:/.test(it.url)) {
+            const a = document.createElement('a');
+            a.className = 'todo-link';
+            Object.assign(a, { href: it.url, target: '_blank', rel: 'noopener', title: it.url, textContent: '↗' });
+            a.setAttribute('aria-label', `Open ${new URL(it.url).hostname}`);
+            text.prepend(a); // in front: the star and delete buttons cover the end
           }
           // One click ticks it straight away. A double-click on the text edits it instead
           // (and takes back the tick its first click made).
           li.addEventListener('click', (e) => {
-            if (e.target.closest('button, input')) return;
+            if (e.target.closest('button, input, select, a')) return;
             if (e.detail > 1) return;
             toggle(li, it);
           });
           li.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && e.target === li) { e.preventDefault(); toggle(li, it); } });
           li.querySelector('.todo-star').addEventListener('click', () => { it.star = !it.star; commit(); });
-          li.querySelector('.todo-del').addEventListener('click', () => { d.items = items().filter((x) => x !== it); commit(); });
+          li.querySelector('.todo-del').addEventListener('click', () => drop(it));
           text.addEventListener('dblclick', () => {
             clearTimeout(li.settle);
-            it.done = !it.done; // undo the first click's tick
-            api.save();
+            if (last?.it === it) { last.back(d); api.save(); }
             li.classList.toggle('done', it.done);
             edit(li, it);
           });
@@ -264,8 +303,13 @@ export const WIDGET_TYPES = {
         date.value = it.due || '';
         date.title = 'Due date';
         date.setAttribute('aria-label', 'Due date');
+        const again = document.createElement('template');
+        again.innerHTML = REPEAT_PICK;
+        const rep = again.content.firstChild;
+        rep.value = it.repeat || '';
+        pairDates(date, rep);
         li.classList.add('editing');
-        text.replaceWith(field, date);
+        text.replaceWith(field, date, rep);
         field.focus();
         field.select();
         let over = false;
@@ -273,15 +317,16 @@ export const WIDGET_TYPES = {
           if (over) return;
           over = true;
           const v = field.value.trim();
-          if (keep) { it.due = date.value || undefined; if (v) it.text = v; else d.items = items().filter((x) => x !== it); api.save(); }
+          if (keep && !v) return drop(it);
+          if (keep) { schedule(it, date.value, rep.value); it.text = v; api.save(); }
           draw();
         };
-        for (const el of [field, date]) {
+        for (const el of [field, date, rep]) {
           el.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') { e.preventDefault(); finish(true); }
             if (e.key === 'Escape') { e.stopPropagation(); finish(false); }
           });
-          el.addEventListener('blur', (e) => { if (e.relatedTarget !== field && e.relatedTarget !== date) finish(true); });
+          el.addEventListener('blur', (e) => { if (![field, date, rep].includes(e.relatedTarget)) finish(true); });
         }
       }
 
@@ -292,21 +337,22 @@ export const WIDGET_TYPES = {
         if (input.value.trim()) form.requestSubmit();
         else setAdding(false);
       });
+      const clear = () => { input.value = due.value = repeat.value = ''; repeat.classList.remove('on'); };
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         const text = input.value.trim();
         if (!text) return;
-        const it = { id: uid(), text, done: false, due: due.value || undefined };
+        const it = schedule({ id: uid(), text, done: false }, due.value, repeat.value);
         if (d.newOnTop) items().unshift(it); else items().push(it);
-        input.value = due.value = '';
+        clear();
         commit();
         input.focus();
         reveal();
       });
-      form.addEventListener('focusout', (e) => { if (!input.value.trim() && !form.contains(e.relatedTarget)) { due.value = ''; setAdding(false); } });
+      form.addEventListener('focusout', (e) => { if (!input.value.trim() && !form.contains(e.relatedTarget)) { clear(); setAdding(false); } });
       form.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); form.requestSubmit(); } // with two fields the browser doesn't submit by itself
-        if (e.key === 'Escape') { e.stopPropagation(); input.value = due.value = ''; setAdding(false); e.target.blur(); }
+        if (e.key === 'Escape') { e.stopPropagation(); clear(); setAdding(false); e.target.blur(); }
       });
       draw();
     },
@@ -314,19 +360,24 @@ export const WIDGET_TYPES = {
       { label: 'Tasks left', title: 'How many are left, next to the title', get: () => !!w.data.count, set: (v) => { w.data.count = v; } },
       { label: 'Progress bar', get: () => !!w.data.progress, set: (v) => { w.data.progress = v; } },
     ],
-    settings: (w) => [
+    settings: (w, { undo, settings }) => [
       { label: 'List name', text: true, max: 32, placeholder: 'To-do', get: () => w.data.title, set: (v) => { w.data.title = v || 'To-do'; } },
       { label: 'New tasks go', choice: [['top', 'Top'], ['bottom', 'Bottom']], get: () => (w.data.newOnTop ? 'top' : 'bottom'), set: (v) => { w.data.newOnTop = v === 'top'; } },
       { label: 'Done tasks', hint: 'Click a task to finish it', choice: [['bottom', 'Sink'], ['remove', 'Remove']], get: () => (w.data.completed === 'remove' ? 'remove' : 'bottom'), set: (v) => { w.data.completed = v; } },
       { label: 'Starred tasks first', get: () => w.data.starFirst !== false, set: (v) => { w.data.starFirst = v; } },
       {
+        label: 'Daily reminder', hint: 'One notification for everything due, from all your lists', redraw: true,
+        get: () => !!reminderTime({ settings }), set: (v) => { settings.taskReminder = v ? '09:00' : ''; },
+      },
+      ...(reminderTime({ settings }) ? [{ label: 'Remind me at', time: true, get: () => reminderTime({ settings }), set: (v) => { settings.taskReminder = v; } }] : []),
+      {
         actions: [
-          { label: 'Clear done', disabled: () => !(w.data.items || []).some((x) => x.done), run: () => { w.data.items = w.data.items.filter((x) => !x.done); } },
+          { label: 'Clear done', disabled: () => !(w.data.items || []).some((x) => x.done), run: () => { const gone = w.data.items.filter((x) => x.done), back = remember(w.data, gone); w.data.items = w.data.items.filter((x) => !x.done); undo(`Cleared ${gone.length} done`, back); } },
           {
             label: 'Delete all…', danger: true, disabled: () => !(w.data.items || []).length,
             run: async () => {
               const n = w.data.items.length;
-              if (await uiConfirm({ title: 'Delete all tasks?', message: `All ${n} task${n === 1 ? '' : 's'} in this list are deleted.`, confirmLabel: 'Delete all', danger: true })) w.data.items = [];
+              if (await uiConfirm({ title: 'Delete all tasks?', message: `All ${n} task${n === 1 ? '' : 's'} in this list are deleted.`, confirmLabel: 'Delete all', danger: true })) { undo('All tasks deleted', remember(w.data, w.data.items)); w.data.items = []; }
             },
           },
         ],
@@ -1330,6 +1381,7 @@ export function createWidgetLayer({ layer, getList, save: saveState, getBounds, 
       + (nameShown(w) ? '' : ' no-name')
       + (look === 'own' ? ' theme-own' : look !== 'glass' ? ' bg-' + look : '');
     el.dataset.id = w.id;
+    el.w = w;
     // Every widget gets this same header: icon, name, count. Settings open from the right-click menu.
     el.innerHTML = `<header class="w-head" title="Drag to move (or press and hold anywhere) · Right-click for settings"><span class="w-icon">${type.icon}</span><span class="w-name"></span><span class="w-count"></span></header><div class="w-body"></div>`;
     el.querySelector('.w-name').textContent = w.data.title || type.name;
@@ -1341,6 +1393,7 @@ export function createWidgetLayer({ layer, getList, save: saveState, getBounds, 
       folderCap, folderCols, folderRows, fitFolder: (n) => fitFolder(w, n),
       openPicker: (at) => openPicker(w, at),
       refresh: (other = w) => refresh(other),
+      undo: (text, back, other = w) => offerUndo(text, other, back),
       widgets: getList,
       connect: () => openConnect(w),
       // 'Settings' from inside a widget (e.g. an empty world clock's 'Choose cities')
@@ -1352,9 +1405,10 @@ export function createWidgetLayer({ layer, getList, save: saveState, getBounds, 
   async function remove(w) {
     const hasData = w.type === 'todo' && w.data.items?.length;
     if (hasData && !(await uiConfirm({ title: 'Remove this widget?', message: 'Its tasks are removed too.', confirmLabel: 'Remove', danger: true }))) return;
-    const list = getList();
-    list.splice(list.indexOf(w), 1);
+    const list = getList(), at = list.indexOf(w), mode = modes?.current();
+    list.splice(at, 1);
     save(); render();
+    showNoRoom('Widget removed', () => { (modes?.listOf(mode) || getList()).splice(at, 0, w); save(); render(); });
   }
 
   // Redraw one widget after a setting changed, keeping its place.
@@ -1459,7 +1513,7 @@ export function createWidgetLayer({ layer, getList, save: saveState, getBounds, 
   function drawMenu(w) {
     const type = WIDGET_TYPES[w.type];
     // The widget's own settings first, then how it looks. On/off things share one row of pills.
-    const own = type.settings?.(w, { apps, openPicker: () => openPicker(w), fitFolder: (n) => fitFolder(w, n) }) || [];
+    const own = type.settings?.(w, { apps, openPicker: () => openPicker(w), fitFolder: (n) => fitFolder(w, n), undo: (text, back) => offerUndo(text, w, back), settings: getSettings() }) || [];
     const sizes = type.dynamicSize && w.data.compact ? [] : sizesOf(w.type); // a compact folder is always 2×2
     if (menuMode === 'edit') return drawEdit(w, type, own);
     menu.setAttribute('aria-label', 'Appearance');
@@ -1718,7 +1772,12 @@ export function createWidgetLayer({ layer, getList, save: saveState, getBounds, 
       return row;
     }
     const input = document.createElement('input');
-    if (it.text) {
+    if (it.time) {
+      input.type = 'time';
+      input.className = 'w-input';
+      input.value = it.get();
+      input.addEventListener('change', () => { if (input.value) commit(input.value); }); // half-typed or cleared: keep the last one
+    } else if (it.text) {
       row.classList.add('w-wrap');
       input.type = 'text';
       input.className = 'w-input';
@@ -1760,7 +1819,7 @@ export function createWidgetLayer({ layer, getList, save: saveState, getBounds, 
       const el = mounted.get(w.id) || build(w);
       mounted.set(w.id, el);
       el.classList.add('free');
-      free.append(el);
+      if (!el.contains(document.activeElement)) free.append(el); // moving it would drop your cursor
       place(el, w);
     }
   }
@@ -1783,7 +1842,7 @@ export function createWidgetLayer({ layer, getList, save: saveState, getBounds, 
       if (!p) p = { x: Math.max(0, Math.min(want.x, g.across - cw)), y: Math.max(0, Math.min(want.y, g.down - ch)) };
       placed.push({ gx: p.x, gy: p.y, size: w.size });
       el.classList.add('free');
-      free.append(el);
+      if (!el.contains(document.activeElement)) free.append(el); // moving it would drop your cursor
       const px = cellPx(g, p);
       el.style.left = px.x + 'px';
       el.style.top = px.y + 'px';
@@ -1800,6 +1859,7 @@ export function createWidgetLayer({ layer, getList, save: saveState, getBounds, 
     el.style.top = p.y + 'px';
   }
   addEventListener('resize', () => {
+    if (!getSettings()) return; // still loading
     if (gridOn()) return render();
     grid();
     getList().filter((w) => w.dock === 'free').forEach((w) => mounted.has(w.id) && place(mounted.get(w.id), w));
@@ -1812,13 +1872,40 @@ export function createWidgetLayer({ layer, getList, save: saveState, getBounds, 
   toast.setAttribute('role', 'status');
   toast.textContent = 'No space for this widget';
   layer.append(toast);
-  let toastTimer;
-  function showNoRoom(text = 'No space for this widget') {
+  let toastTimer, undo = null;
+  function showNoRoom(text = 'No space for this widget', back = null) {
+    undo = back;
     toast.textContent = text;
+    toast.classList.toggle('w-toast-undo', !!back);
+    if (back) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'Undo';
+      b.title = 'Undo (Ctrl+Z)';
+      b.addEventListener('click', runUndo);
+      toast.append(b);
+    }
     toast.classList.add('in');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toast.classList.remove('in'), 2200);
+    toastTimer = setTimeout(hideToast, back ? 7000 : 2200);
   }
+  function hideToast() { toast.classList.remove('in'); undo = null; }
+  function runUndo() { const go = undo; hideToast(); go?.(); }
+  // The widget is looked up again when you press Undo: another tab may have saved, or you may have switched modes.
+  function offerUndo(text, { id }, back) {
+    showNoRoom(text, () => {
+      const w = [getList(), ...(modes?.others() || []).map((m) => modes.listOf(m.id))].flat().find((x) => x.id === id);
+      if (!w) return;
+      back(w.data);
+      save();
+      refresh(w);
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (!undo || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'z' || e.target.closest?.('input, textarea, [contenteditable]')) return;
+    e.preventDefault();
+    runUndo();
+  });
   // Pick a widget up by its title bar or anywhere along its border (a thin band inside the edge).
   // It only lifts once the pointer actually moves, so clicks near the edge still do what they did.
   const EDGE = 14;     // px band along every edge
@@ -2142,6 +2229,28 @@ export function createWidgetLayer({ layer, getList, save: saveState, getBounds, 
     return list.every((w) => w.gx == null || w.gy + cellsOf(w)[1] <= Math.max(2, rows));
   }
 
-  return { render, add, fitsAbove, reset: () => { for (const el of mounted.values()) el.remove(); mounted.clear(); render(); } };
+  // Build every widget again. `keep`: the id of one to leave alone because you're typing in it. It then
+  // joins the new list, or what you do next would be saved to the old one.
+  function reset(keep) {
+    const list = getList(), kept = mounted.get(keep), i = list.findIndex((x) => x.id === keep);
+    if (kept && i >= 0) list[i] = kept.w;
+    for (const [id, el] of mounted) if (el !== kept || i < 0) { el.remove(); mounted.delete(id); }
+    if (menuFor && !list.includes(menuFor)) closeMenu();
+    render();
+  }
+
+  /** Scroll to one task and light it up for a moment. */
+  function showItem(widgetId, itemId) {
+    const el = mounted.get(widgetId), li = el?.querySelector(`[data-item="${CSS.escape(itemId)}"]`);
+    if (!li) return;
+    const r = el.getBoundingClientRect(), b = bounds(); // a narrow window shows part of the grid
+    if (gridOn()) scrollTo(scrollX + (r.right > b.right ? r.right - b.right : r.left < b.left ? r.left - b.left : 0));
+    li.scrollIntoView({ block: 'center' });
+    li.focus({ preventScroll: true }); // Space ticks it
+    li.classList.add('found');
+    setTimeout(() => li.classList.remove('found'), 1600);
+  }
+
+  return { render, add, fitsAbove, reset, showItem };
 }
 

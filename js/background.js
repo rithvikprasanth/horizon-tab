@@ -1,6 +1,9 @@
-// Runs without a new tab open: says when a Pomodoro session ends, and blocks sites during focus.
+// Runs without a new tab open: says when a Pomodoro session ends, blocks sites during focus,
+// reminds you once a day about tasks that are due, and saves from the right-click menu.
 // It only reads the timers; the new tab page moves them on to the next phase.
 import { runningTimers, blockingTimers, siteList, DEFAULT_SITES } from './focus.js';
+import { dueTasks, reminderAt, reminderText, clipOf } from './tasks.js';
+import { addNote } from './notes.js';
 
 const RULE = 1;
 const STALE = 5 * 60 * 1000; // don't announce a session that ended while the browser was closed
@@ -22,6 +25,20 @@ async function apply(state) {
       condition: { requestDomains: sites, resourceTypes: ['main_frame'] },
     }] : [],
   });
+  // The next daily reminder: later today, or tomorrow.
+  const now = new Date(), today = reminderAt(state, now);
+  if (today) await chrome.alarms.create('tasks', { when: today > now ? today : reminderAt(state, new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)) });
+  else await chrome.alarms.clear('tasks');
+}
+
+// Once a day, at its time or when the browser next starts. A day with nothing due counts as done,
+// so a task you add later for today doesn't pop up straight away.
+async function remind(state) {
+  const at = reminderAt(state), { 'remind:last': last = 0 } = await chrome.storage.local.get('remind:last');
+  if (!at || Date.now() < at || last >= at) return;
+  await chrome.storage.local.set({ 'remind:last': Date.now() });
+  const text = reminderText(dueTasks(state));
+  if (text) await chrome.notifications.create('tasks', { type: 'basic', iconUrl: chrome.runtime.getURL('assets/icon128.png'), ...text });
 }
 
 async function announce(w) {
@@ -58,11 +75,45 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 chrome.alarms.onAlarm.addListener((alarm) => run(async () => {
   const state = await readState();
+  if (alarm.name === 'tasks') await remind(state);
   const w = pomodoros(state).find((x) => 'pomo:' + x.id === alarm.name);
   if (w?.data?.run?.running && w.data.run.endsAt <= Date.now()) await announce(w);
   await apply(state);
 }));
-const refresh = () => run(async () => apply(await readState()));
+const refresh = () => run(async () => { const state = await readState(); await remind(state); await apply(state); });
 chrome.runtime.onStartup.addListener(refresh);
 chrome.runtime.onInstalled.addListener(refresh);
 chrome.notifications.onClicked.addListener((id) => { chrome.notifications.clear(id); chrome.tabs.create({}); });
+
+// Gmail's inbox feed for js/google-widget.js. Only for this extension's own pages.
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (!Number.isInteger(msg?.gmailFeed) || !sender.url?.startsWith(chrome.runtime.getURL(''))) return;
+  // Don't follow a redirect to Google's sign-in page. That is what pops the account chooser in the Chrome menu.
+  fetch(`https://mail.google.com/mail/u/${msg.gmailFeed}/feed/atom`, { credentials: 'include', redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(8000) })
+    .then(async (r) => reply({ xml: r.ok ? await r.text() : '' }))
+    .catch((e) => reply({ error: String(e) }));
+  return true; // answers later
+});
+
+// Right-click on any page: add it to your To-do list or Notes.
+// Tasks wait in 'inbox' for a new tab page to take them in (takeInbox in js/app.js). Writing them into
+// 'state' from here could be undone by an open page saving its own copy.
+chrome.runtime.onInstalled.addListener(() => chrome.contextMenus?.removeAll(() => {
+  for (const [id, title] of [['todo', 'Add to To-do'], ['note', 'Save to Notes']]) {
+    chrome.contextMenus.create({ id, title, contexts: ['page', 'selection', 'link'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
+  }
+}));
+chrome.contextMenus?.onClicked.addListener(async (info, tab) => {
+  const { task, note } = clipOf(info, tab?.title);
+  if (info.menuItemId === 'note') await addNote(note.title, note.body);
+  else {
+    await navigator.locks.request('inbox', async () => {
+      const { inbox = [] } = await chrome.storage.local.get('inbox');
+      await chrome.storage.local.set({ inbox: [...inbox, task] });
+    });
+  }
+  await chrome.notifications.create('saved', {
+    type: 'basic', silent: true, iconUrl: chrome.runtime.getURL('assets/icon128.png'),
+    title: info.menuItemId === 'note' ? 'Saved to Notes' : 'Added to To-do', message: task.text,
+  });
+});

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.5.0
+
+### Added
+- **Daily reminder** for tasks that are due or overdue: one notification for all your lists, at 9 am unless you change it (To-do → Settings). If the browser was closed then, it comes when you next open it.
+- **Repeating tasks**: every day, week or month, from the ↻ button next to the due date. Ticking one moves it to its next date.
+- **Undo** (or Ctrl+Z) after deleting or clearing tasks, finishing a repeating one, or removing a habit, a countdown or a whole widget.
+- **Search finds your notes and tasks** as well as apps. Enter still searches the web or opens the top app; use Tab or the arrow keys to pick a note or task.
+- **Save from any page**: right-click a page, link or selected text and choose **Add to To-do** or **Save to Notes**. Saved tasks keep a link back to the page.
+
+### Fixed
+- **No more Gmail login pop-up.** If you weren't signed in to Gmail, Chrome could ask for a mail.google.com password on every new tab.
+- **Changes are no longer lost with two new tabs open.** If one tab saved while you were in a widget in the other, what you did next in that widget wasn't saved.
+
 ## 1.4.1
 
 ### Changed

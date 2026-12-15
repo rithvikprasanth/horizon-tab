@@ -12,22 +12,13 @@ const CACHE = 'gacc:list';
 const MAX = 10;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 
+// The background script asks Gmail: from a page, Chrome would open a login prompt when you're signed out.
 async function readSlot(u) {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 8000);
-  try {
-    // Don't follow a redirect to Google's sign-in page. That is what pops the account
-    // chooser in the Chrome menu. A signed-in inbox answers here on its own.
-    const r = await fetch(`https://mail.google.com/mail/u/${u}/feed/atom`, { credentials: 'include', redirect: 'manual', cache: 'no-store', signal: ctrl.signal });
-    if (r.type === 'opaqueredirect' || !r.ok) return null;
-    const xml = await r.text();
-    // <title>Gmail - Inbox for name@gmail.com</title>
-    const email = ((xml.match(/<title>([^<]*)<\/title>/) || [])[1]?.match(EMAIL) || xml.match(EMAIL) || [])[0];
-    if (!email) return null;
-    return { index: u, email };
-  } finally {
-    clearTimeout(t);
-  }
+  const { xml, error } = await chrome.runtime.sendMessage({ gmailFeed: u });
+  if (error) throw new Error(error);
+  // <title>Gmail - Inbox for name@gmail.com</title>
+  const email = xml && ((xml.match(/<title>([^<]*)<\/title>/) || [])[1]?.match(EMAIL) || xml.match(EMAIL) || [])[0];
+  return email ? { index: u, email } : null;
 }
 
 /** [{ index, email }] in /u/N order. Throws when Gmail can't be reached at all. */
