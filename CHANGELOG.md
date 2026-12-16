@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.7
+
+### Added
+- **Attendance widget**: your percentage for each subject, how many classes you can miss, or how many to attend to reach your target (75% unless you change it). Give it the address of the attendance page on your university's portal and it reads the table there, whichever university it is. If a portal's page can't be read in the background, right-click it and choose **Read attendance**. You can also enter your subjects by hand.
+- It uses the sign-in already in your browser. Horizon Tab never asks for, sees or saves your portal login, and your attendance stays on this computer and out of backups.
+
 ## 1.5.0
 
 ### Added

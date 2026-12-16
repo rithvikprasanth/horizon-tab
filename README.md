@@ -40,6 +40,7 @@ A clock that sits behind the landscape, your apps in a dock, and widgets that ke
 | **Countdown** | Days left to exams, deadlines and trips |
 | **Habits** | Daily ticks, the last seven days and streaks |
 | **Calendar and Events** | Your month, plus events from Google, Outlook or iCloud |
+| **Attendance** | Your percentage per subject from your university's portal, and how many classes you can miss |
 | **Market** | Indian indices, stocks and mutual fund NAVs with sparklines |
 | **Weather and World clock** | Forecasts, and the time in any city |
 | **Work tools** | GitHub contributions, GitLab, Jira and Gmail accounts |
@@ -104,6 +105,7 @@ Chrome adds a footer with the extension's name to every new tab page. Right-clic
 - **Switch modes:** use the Chill / Work pills in the top-left corner.
 - **Watch the market:** add the **Market** widget. It starts with Nifty 50, Sensex and Bank Nifty; hover it and press **+ Add**, then type a stock symbol (`TCS`, `INFY`, `^NSEI`) or part of a fund's name and pick it.
 - **Track habits:** add **Habits**, then click a day's dot to tick it. The flame is your streak; it only resets once a whole day is missed.
+- **Check your attendance:** add **Attendance**, press **Connect your portal** and paste the address of the page that lists your attendance. Sign in to the portal as usual; the widget reads the table while you're signed in and keeps the last numbers afterwards. If it can't find the table, right-click that page and choose **Read attendance**.
 - **Play 2048:** add **2048**, click the board and use the arrow keys (or WASD), or swipe. While the board is focused, keys go to the game, not the search bar.
 - **Track an exam or deadline:** add the **Countdown** widget, hover it and press **+ Add a date**.
 - **Give a task a due date:** use the calendar button while adding it, or double-click a task. The **Today** widget gathers what’s due.
@@ -134,6 +136,7 @@ Horizon Tab has no backend. It doesn't collect analytics, doesn't use cookies an
 - **Settings, apps, notes, widgets and wallpapers** are stored in your browser (`chrome.storage` and IndexedDB).
 - **Keep watching** reads only the title, episode, poster and progress from the video player on Prime Video, Netflix and JioHotstar, and saves them on this computer. Turning it off deletes what was saved.
 - **Gmail accounts** reads Gmail's own inbox feed (`mail.google.com/mail/u/0/feed/atom`, `/u/1`, …) with your browser's existing Gmail sign-in, to learn which email is at each number. Nothing else is used, and the list is kept on this computer and left out of backups.
+- **Attendance** reads only the page you give it, with the sign-in your browser already has. Horizon Tab never asks for, sees or saves your portal username or password. The page's address and your numbers are kept on this computer and left out of backups; **Disconnect** deletes them.
 - **Update check:** asks `api.github.com` once a day for the latest release. It sends nothing about you, and you can turn it off in **Settings → About**.
 - **Market widget:** asks Yahoo Finance's public chart endpoint (`query1.finance.yahoo.com`) for each stock or index you add, and [mfapi.in](https://www.mfapi.in/) for fund NAVs. Only the symbol or scheme code is sent; results are cached for 5 minutes.
 - **Network requests** are made only for what you use: app icons (from the sites themselves, the App Store, or Brandfetch if you add a key), weather from [Open-Meteo](https://open-meteo.com/), the depth model from Hugging Face when you choose to download it, and the services you connect in widgets (Google Calendar, GitHub, GitLab, Jira, Pinterest). Tokens for those stay on this computer and are left out of backups.
@@ -146,7 +149,8 @@ Horizon Tab has no backend. It doesn't collect analytics, doesn't use cookies an
 | `favicon` | Show site icons for your apps |
 | `identity` | Open Pinterest's sign-in window, only if you choose to sign in |
 | `alarms`, `notifications` | Tell you when a Pomodoro session ends, remind you about due tasks, and confirm what you save |
-| `contextMenus` | Add the right-click options that save a page, link or selected text |
+| `contextMenus` | Add the right-click options that save a page, link or selected text, and read attendance on your portal |
+| `scripting` | Read the attendance table when you right-click your portal's page and choose **Read attendance** |
 | `declarativeNetRequest` | Block the sites you list while a focus session runs, only if you turn it on |
 | `downloads` | Save the weekly backup file, only if you turn it on |
 | `geolocation` | Local weather, only if you allow it (you can type a city instead) |
@@ -165,6 +169,7 @@ horizon-tab/
 │   ├── widgets*.js      The widget layer and every widget type
 │   ├── market-widget.js Market widget: indices, stocks, fund NAVs
 │   ├── fun-widgets.js   Habits and 2048
+│   ├── attendance*.js   Attendance widget and the table reader for any portal
 │   ├── tasks.js         To-do rules: repeats, undo, what is due
 │   ├── notes.js         The Notes app
 │   ├── background.js    Alerts, reminders, site blocking and the right-click menu

@@ -1,7 +1,7 @@
 // Parse fetched HTML without tripping the page's Content Security Policy. DOMParser never runs
 // scripts, but Chrome still logs a CSP error for every inline handler (onload=, onclick=…) it meets,
 // so scripts and on…= attributes are removed first. Only <head> tags and data attributes are read.
-const inertHtml = (html) => String(html)
+export const inertHtml = (html) => String(html)
   .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
   .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
 // Icon pipeline.

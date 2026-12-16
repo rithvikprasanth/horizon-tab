@@ -1,9 +1,10 @@
 // Runs without a new tab open: says when a Pomodoro session ends, blocks sites during focus,
-// reminds you once a day about tasks that are due, and saves from the right-click menu.
+// reminds you once a day about tasks that are due, saves from the right-click menu, and reads attendance.
 // It only reads the timers; the new tab page moves them on to the next phase.
 import { runningTimers, blockingTimers, siteList, DEFAULT_SITES } from './focus.js';
 import { dueTasks, reminderAt, reminderText, clipOf } from './tasks.js';
 import { addNote } from './notes.js';
+import { PORTAL, pageTables, readAttendance } from './attendance.js';
 
 const RULE = 1;
 const STALE = 5 * 60 * 1000; // don't announce a session that ended while the browser was closed
@@ -102,8 +103,10 @@ chrome.runtime.onInstalled.addListener(() => chrome.contextMenus?.removeAll(() =
   for (const [id, title] of [['todo', 'Add to To-do'], ['note', 'Save to Notes']]) {
     chrome.contextMenus.create({ id, title, contexts: ['page', 'selection', 'link'], documentUrlPatterns: ['http://*/*', 'https://*/*'] });
   }
+  portalMenu();
 }));
 chrome.contextMenus?.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId === 'attendance') return grabAttendance(tab);
   const { task, note } = clipOf(info, tab?.title);
   if (info.menuItemId === 'note') await addNote(note.title, note.body);
   else {
@@ -117,3 +120,46 @@ chrome.contextMenus?.onClicked.addListener(async (info, tab) => {
     title: info.menuItemId === 'note' ? 'Saved to Notes' : 'Added to To-do', message: task.text,
   });
 });
+
+// Attendance (js/attendance-widget.js). The new tab page asks for the portal's page here, so a
+// portal that wants a browser login doesn't open one on every new tab.
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (!/^https?:\/\//i.test(msg?.portalPage) || !sender.url?.startsWith(chrome.runtime.getURL(''))) return;
+  fetch(msg.portalPage, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(20000) })
+    .then(async (r) => {
+      if (r.status >= 500) throw new Error(String(r.status));
+      const path = (u) => { const { host, pathname } = new URL(u); return host + pathname; };
+      reply({ html: await r.text(), moved: r.status === 401 || r.status === 403 || path(r.url) !== path(msg.portalPage) });
+    })
+    .catch((e) => reply({ error: String(e) }));
+  return true; // answers later
+});
+
+// "Read attendance" in the right-click menu, only on the portal you connected.
+async function portalMenu() {
+  const { [PORTAL]: portal } = await chrome.storage.local.get(PORTAL);
+  chrome.contextMenus.remove('attendance', () => {
+    void chrome.runtime.lastError; // wasn't there
+    if (portal) chrome.contextMenus.create({ id: 'attendance', title: 'Read attendance', contexts: ['page', 'frame', 'selection', 'link'], documentUrlPatterns: [`*://${new URL(portal.url).hostname}/*`] }, () => void chrome.runtime.lastError);
+  });
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes[PORTAL] && changes[PORTAL].oldValue?.url !== changes[PORTAL].newValue?.url) portalMenu();
+});
+async function grabAttendance(tab) {
+  const frames = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: pageTables }).catch(() => []);
+  const best = frames.map(({ result }) => ({ url: result?.url, rows: readAttendance(result?.tables || []) })).reduce((a, b) => (b.rows.length > a.rows.length ? b : a), { rows: [] });
+  if (best.rows.length) {
+    await navigator.locks.request('attendance', async () => {
+      const { [PORTAL]: now } = await chrome.storage.local.get(PORTAL);
+      const page = /^https?:/.test(best.url) ? best.url : tab.url;
+      if (now) await chrome.storage.local.set({ [PORTAL]: { ...now, page, rows: best.rows, at: Date.now(), state: '' } });
+    });
+  }
+  const n = best.rows.length;
+  await chrome.notifications.create('saved', {
+    type: 'basic', silent: true, iconUrl: chrome.runtime.getURL('assets/icon128.png'),
+    title: n ? 'Attendance updated' : 'No attendance table found',
+    message: n ? `${n} subject${n === 1 ? '' : 's'} read from this page.` : 'Open the page that lists your classes for each subject, then try again.',
+  });
+}
