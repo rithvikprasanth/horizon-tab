@@ -15,6 +15,8 @@ const API = `https://api.github.com/repos/${REPO}/releases/latest`;
 const KEY = 'upd:last';            // { at, latest } — the last check, so it runs once a day
 const DISMISSED = 'upd:dismissed'; // the version whose notice you closed
 const DAY = 24 * 60 * 60 * 1000;
+/** Installed from the Chrome Web Store, which updates it by itself (only store installs have an update_url). */
+export const fromStore = (() => { try { return !!chrome.runtime.getManifest().update_url; } catch { return false; } })();
 
 /** The installed version, from the manifest. */
 export async function currentVersion() {
@@ -40,7 +42,7 @@ async function latestRelease() {
     const r = await fetch(API, { headers: { Accept: 'application/vnd.github+json' }, credentials: 'omit', cache: 'no-store', signal: ctrl.signal });
     if (!r.ok) throw new Error('GitHub releases ' + r.status);
     const j = await r.json();
-    const zip = (j.assets || []).find((a) => /\.zip$/i.test(a.name))?.browser_download_url;
+    const zip = (j.assets || []).find((a) => a.name === 'HorizonTab.zip')?.browser_download_url; // not the store's zip
     return { version: String(j.tag_name || '').replace(/^v/i, ''), title: j.name || j.tag_name, notes: j.html_url, download: zip || j.html_url, at: Date.now() };
   } finally {
     clearTimeout(t);
@@ -52,7 +54,7 @@ async function latestRelease() {
  * Asks GitHub at most once a day unless force is set (Settings → About → Check now).
  */
 export async function checkForUpdate({ force = false, ignoreDismissed = false } = {}) {
-  if (!REPO) return null; // no repo of your own yet: nothing to check
+  if (!REPO || fromStore) return null; // no repo of your own yet, or the store updates it
   const got = await store.get([KEY, DISMISSED]);
   let latest = got[KEY]?.latest || null;
   if (force || !got[KEY] || Date.now() - got[KEY].at > DAY) {

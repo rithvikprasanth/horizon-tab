@@ -13,14 +13,14 @@
 //
 // Not for a store install: the Chrome Web Store doesn't allow extensions to replace their own code.
 import { unzip } from './unzip.js';
-import { compareVersions, currentVersion, APP_NAME } from './updates.js';
+import { compareVersions, currentVersion, APP_NAME, fromStore } from './updates.js';
 import * as store from './store.js';
 
 const DB = 'bettertab-updater', STORE = 'handles', KEY = 'folder';
 export const JUST_UPDATED = 'upd:just';
 
 /** True where "Update now" can work: an extension page in a browser with folder access. */
-export const canUpdateInPlace = () => typeof window.showDirectoryPicker === 'function' && !!globalThis.chrome?.runtime?.reload;
+export const canUpdateInPlace = () => !fromStore && typeof window.showDirectoryPicker === 'function' && !!globalThis.chrome?.runtime?.reload;
 
 /* ---------- the remembered folder (a handle kept in IndexedDB) ---------- */
 function db() {

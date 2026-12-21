@@ -24,9 +24,10 @@ import { googleWidgets } from './google-widget.js';
 import { marketWidgets } from './market-widget.js';
 import { funWidgets } from './fun-widgets.js';
 import { attendanceWidgets } from './attendance-widget.js';
+import { tabsWidgets } from './tabs-widget.js';
 import { fmtTime, use24, dayKey, dueLabel } from './timefmt.js';
 import { tidyHints } from './settings-ui.js';
-import { tick, remember, reminderTime } from './tasks.js';
+import { tick, remember, reminderTime, quickDate } from './tasks.js';
 
 // Widgets have no name heading unless their type asks for one (showName: true, e.g. To-do).
 // A type with its own switch (ownName, e.g. App folder) lets each widget choose.
@@ -338,10 +339,21 @@ export const WIDGET_TYPES = {
         if (input.value.trim()) form.requestSubmit();
         else setAdding(false);
       });
-      const clear = () => { input.value = due.value = repeat.value = ''; repeat.classList.remove('on'); };
+      // "Essay friday" fills in the date as you type, unless you picked one yourself.
+      let picked = false, typed = null;
+      const clear = () => { input.value = due.value = repeat.value = ''; repeat.classList.remove('on'); picked = false; typed = null; };
+      due.addEventListener('change', () => { picked = true; });
+      repeat.addEventListener('change', () => { picked = true; });
+      input.addEventListener('input', () => {
+        if (picked) return;
+        typed = quickDate(input.value);
+        due.value = typed?.due || '';
+        repeat.value = typed?.repeat || '';
+        repeat.classList.toggle('on', !!repeat.value);
+      });
       form.addEventListener('submit', (e) => {
         e.preventDefault();
-        const text = input.value.trim();
+        const text = (!picked && typed?.text) || input.value.trim();
         if (!text) return;
         const it = schedule({ id: uid(), text, done: false }, due.value, repeat.value);
         if (d.newOnTop) items().unshift(it); else items().push(it);
@@ -718,7 +730,7 @@ export const WIDGET_TYPES = {
 /* ---------- Pinterest ---------- */
 const pinMemo = new Map(); // widget id -> last pins, so a settings change redraws instantly
 
-Object.assign(WIDGET_TYPES, extraWidgets, teamWidgets, googleWidgets, marketWidgets, funWidgets, attendanceWidgets);
+Object.assign(WIDGET_TYPES, extraWidgets, teamWidgets, googleWidgets, marketWidgets, funWidgets, attendanceWidgets, tabsWidgets);
 
 WIDGET_TYPES.pinterest = {
   name: 'Pinterest',

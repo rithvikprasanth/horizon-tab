@@ -1,6 +1,6 @@
 // Run: node test/tasks.test.mjs
 import assert from 'node:assert';
-import { nextDate, tick, remember, taskLists, dueTasks, reminderAt, reminderText, clipOf } from '../js/tasks.js';
+import { nextDate, tick, remember, taskLists, dueTasks, reminderAt, reminderText, clipOf, quickDate } from '../js/tasks.js';
 
 // next dates: month ends don't drift, missed ones are skipped
 assert.equal(nextDate('2027-01-31', 'month', '2027-01-31'), '2027-02-28');
@@ -57,6 +57,24 @@ assert.equal(reminderText([], T), null);
 assert.equal(reminderText([t('A', T)], T).title, '1 task due today');
 assert.equal(reminderText([t('A', '2026-12-01'), t('B', '2026-12-02')], T).title, '2 tasks overdue');
 assert.deepEqual(reminderText([t('A', '2026-12-01'), t('B', T), t('C', T), t('D', T)], T), { title: '3 tasks due today, 1 overdue', message: 'A, B, C and 1 more' });
+
+// dates typed at the end (today is Monday 21 Dec 2026)
+const mon = new Date(2026, 11, 21);
+const q = (t) => quickDate(t, mon);
+assert.deepEqual(q('Essay friday'), { text: 'Essay', due: '2026-12-25', repeat: '' });
+assert.deepEqual(q('Essay due Fri'), { text: 'Essay', due: '2026-12-25', repeat: '' });
+assert.deepEqual(q('Gym monday'), { text: 'Gym', due: '2026-12-21', repeat: '' }); // today
+assert.deepEqual(q('Call home tomorrow'), { text: 'Call home', due: '2026-12-22', repeat: '' });
+assert.deepEqual(q('Pay rent monthly'), { text: 'Pay rent', due: '2026-12-21', repeat: 'month' });
+assert.deepEqual(q('Gym every tue'), { text: 'Gym', due: '2026-12-22', repeat: 'week' });
+assert.deepEqual(q('Call home every sunday'), { text: 'Call home', due: '2026-12-27', repeat: 'week' });
+assert.deepEqual(q('Report 5 jan'), { text: 'Report', due: '2027-01-05', repeat: '' }); // next year
+assert.deepEqual(q('Exam Dec 24th weekly'), { text: 'Exam', due: '2026-12-24', repeat: 'week' });
+assert.deepEqual(q('Exam weekly on 24 december'), { text: 'Exam', due: '2026-12-24', repeat: 'week' });
+assert.deepEqual(q('Pack in 2 weeks'), { text: 'Pack', due: '2027-01-04', repeat: '' });
+// not dates
+for (const t of ['Tomorrow', 'Read Monday notes', 'Buy 2 eggs', 'Watch Friday Night Lights', 'Plan 31 feb', 'friday', 'Study for SAT', 'Mail Wed']) assert.equal(q(t), null, t);
+assert.deepEqual(q('Plan 31 feb tomorrow'), { text: 'Plan 31 feb', due: '2026-12-22', repeat: '' });
 
 // right-click saves: text with its page, a link, or the page; only web addresses
 assert.deepEqual(clipOf({ selectionText: ' two\nlines ', pageUrl: 'https://a.com/x' }, 'Page'), { task: { text: 'two lines', url: 'https://a.com/x' }, note: { title: 'Page', body: 'two\nlines\n\nhttps://a.com/x' } });

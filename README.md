@@ -35,8 +35,8 @@ A clock that sits behind the landscape, your apps in a dock, and widgets that ke
 | Widget | What it does |
 | --- | --- |
 | **Today** | Tasks due, calendar events and upcoming dates in one list |
-| **To-do** | Checklists with due dates, repeating tasks, a daily reminder and undo |
-| **Pomodoro** | Focus timer that notifies you when time's up and can block distracting sites |
+| **To-do** | Checklists with due dates typed in plain words, repeating tasks, a daily reminder and undo |
+| **Pomodoro** | Focus timer with a weekly history, notifications when time's up, and optional site blocking |
 | **Countdown** | Days left to exams, deadlines and trips |
 | **Habits** | Daily ticks, the last seven days and streaks |
 | **Calendar and Events** | Your month, plus events from Google, Outlook or iCloud |
@@ -44,6 +44,7 @@ A clock that sits behind the landscape, your apps in a dock, and widgets that ke
 | **Market** | Indian indices, stocks and mutual fund NAVs with sparklines |
 | **Weather and World clock** | Forecasts, and the time in any city |
 | **Work tools** | GitHub contributions, GitLab, Jira and Gmail accounts |
+| **Saved tabs** | Keep the tabs in a window as a group and reopen them in one click |
 | **And more** | Notes, sticky notes, app folders, Pinterest and 2048 |
 
 Widgets snap to a grid or move freely, and come in several sizes.
@@ -106,9 +107,10 @@ Chrome adds a footer with the extension's name to every new tab page. Right-clic
 - **Watch the market:** add the **Market** widget. It starts with Nifty 50, Sensex and Bank Nifty; hover it and press **+ Add**, then type a stock symbol (`TCS`, `INFY`, `^NSEI`) or part of a fund's name and pick it.
 - **Track habits:** add **Habits**, then click a day's dot to tick it. The flame is your streak; it only resets once a whole day is missed.
 - **Check your attendance:** add **Attendance**, press **Connect your portal** and paste the address of the page that lists your attendance. Sign in to the portal as usual; the widget reads the table while you're signed in and keeps the last numbers afterwards. If it can't find the table, right-click that page and choose **Read attendance**.
+- **Come back to tabs later:** add **Saved tabs** and press **+ Save open tabs**. Click a group to reopen every tab in a new window.
 - **Play 2048:** add **2048**, click the board and use the arrow keys (or WASD), or swipe. While the board is focused, keys go to the game, not the search bar.
 - **Track an exam or deadline:** add the **Countdown** widget, hover it and press **+ Add a date**.
-- **Give a task a due date:** use the calendar button while adding it, or double-click a task. The **Today** widget gathers what’s due.
+- **Give a task a due date:** type it at the end ("Essay friday", "Pay rent monthly"), use the calendar button while adding it, or double-click a task. The **Today** widget gathers what’s due.
 - **Block sites while you focus:** Pomodoro’s settings → **Block distracting sites**.
 - **Back up every week:** **Settings → Backup → Weekly backup** (with **Advanced settings** on).
 - **Add a widget:** press **+**, open the Widgets tab and pick one. Right-click a widget, or use its gear, for its settings.
@@ -172,6 +174,8 @@ horizon-tab/
 │   ├── attendance*.js   Attendance widget and the table reader for any portal
 │   ├── tasks.js         To-do rules: repeats, undo, what is due
 │   ├── notes.js         The Notes app
+│   ├── tabs-widget.js   Saved tabs
+│   ├── merge.js         Keeps changes from two tabs saved at once
 │   ├── background.js    Alerts, reminders, site blocking and the right-click menu
 │   ├── search.js        Search bar and engines
 │   ├── engine.js        3D Wallpaper Engine (depth model + cut-out)

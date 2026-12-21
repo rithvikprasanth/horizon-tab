@@ -1,4 +1,5 @@
-# Push a tag like v1.2.0 and this builds HorizonTab.zip and publishes a GitHub release with it.
+# Push a tag like v1.2.0 and this builds HorizonTab.zip (and HorizonTab-store.zip for the Chrome Web Store)
+# and publishes a GitHub release with them.
 #   git tag v1.2.0
 #   git push origin v1.2.0
 # The tag must match "version" in manifest.json, or the job stops.
@@ -25,7 +26,12 @@ jobs:
           mkdir -p build/HorizonTab
           rsync -a --exclude='.git' --exclude='.github' --exclude='build' --exclude='docs' ./ build/HorizonTab/
           cd build && zip -qr HorizonTab.zip HorizonTab
+          # For the Chrome Web Store: manifest.json at the top, and no self-updater (the store updates it)
+          cp -r HorizonTab store && cp ../.github/store/updater.js store/js/updater.js && rm store/js/unzip.js
+          (cd store && zip -qr ../HorizonTab-store.zip .)
       - uses: softprops/action-gh-release@v2
         with:
-          files: build/HorizonTab.zip
+          files: |
+            build/HorizonTab.zip
+            build/HorizonTab-store.zip
           generate_release_notes: true

@@ -13,8 +13,9 @@ import { flip, exit, measure, play, reducedMotion } from './motion.js';
 import { openNotes, combineNotes, addNote, listNotes, findNotes, titleOf, snippetOf, NOTES_ICON } from './notes.js';
 import { setClock24, dayKey, dueLabel } from './timefmt.js';
 import { taskLists } from './tasks.js';
+import { merge3, stable } from './merge.js';
 import { loadGoogleAccounts } from './google-widget.js';
-import { checkForUpdate, dismissUpdate, currentVersion, REPO } from './updates.js';
+import { checkForUpdate, dismissUpdate, currentVersion, REPO, fromStore } from './updates.js';
 import { canUpdateInPlace, installUpdate, forgetFolder, folderName, JUST_UPDATED } from './updater.js';
 import { pictureColors, clockFillFor, swatchBg, BASE_SWATCHES } from './palette.js';
 
@@ -290,17 +291,24 @@ const inflight = new Set();
 const profile = () => state.profiles.find((p) => p.id === state.activeProfile) || state.profiles[0];
 const findApp = (id) => profile().apps.find((a) => a.id === id);
 
+// What was saved when this tab last read or wrote it. Another tab may have saved since:
+// what it changed is merged in (js/merge.js) instead of being written over.
+let synced = null;
+const json = stable;
 let saveTimer = null;
-let selfWrite = false;
 function save() {
   stashClock();
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    selfWrite = true;
-    await store.set({ state });
-    setTimeout(() => (selfWrite = false), 50);
-  }, 60);
+  saveTimer = setTimeout(flush, 60);
 }
+/** Write now, merged with what other tabs saved. Locked, so two tabs never write at once. */
+const flush = () => navigator.locks.request('state', async () => {
+  clearTimeout(saveTimer);
+  const stored = (await store.get('state')).state;
+  if (stored && synced && json(stored) !== synced) adopt(merge3(JSON.parse(synced), state, stored));
+  synced = json(state);
+  await store.set({ state });
+});
 
 async function loadIcons(apps) {
   const keys = apps.filter((a) => a.icon?.kind === 'data' && !iconCache.has(a.id)).map((a) => 'icon:' + a.id);
@@ -1700,12 +1708,12 @@ const SETTINGS = [
     summary: () => `Horizon Tab ${appVersion}${updateFound ? ` · ${updateFound.version} is out` : ''}`,
     items: [
       {
-        type: 'toggle', key: 'updateCheck', label: 'Tell me about new versions',
+        type: 'toggle', key: 'updateCheck', label: 'Tell me about new versions', when: () => !fromStore,
         hint: () => (REPO ? 'Checks GitHub once a day and shows a small notice' : 'Off until a GitHub repo is set in js/updates.js'),
         onChange: (v) => { if (v) showUpdate(); else hideUpdate(); },
       },
       {
-        type: 'buttons', label: 'Updates', hint: () => updateHint,
+        type: 'buttons', label: 'Updates', when: () => !fromStore, hint: () => updateHint,
         buttons: [
           { label: 'Check now', onClick: async () => {
             updateHint = 'Checking…'; settingsUI.refresh();
@@ -1809,7 +1817,6 @@ async function resetEverything() {
     danger: true,
   }))) return;
   clearTimeout(saveTimer);
-  selfWrite = true;
   await store.clear();
   await clearWallpapers().catch(() => {});
   await removeEngine().catch(() => {});
@@ -2696,7 +2703,8 @@ const takeInbox = () => navigator.locks.request('inbox', async () => {
   if (list) {
     const add = inbox.map(({ text, url }) => ({ id: uid(), text, url, done: false }));
     list.items = list.newOnTop ? [...add.reverse(), ...(list.items || [])] : [...(list.items || []), ...add];
-    await store.set({ state, inbox: [] });
+    await flush();
+    await store.set({ inbox: [] });
   } else { // no list and no room for one
     for (const t of inbox) await addNote(t.text, t.url || '');
     await store.set({ inbox: [] });
@@ -2882,7 +2890,8 @@ async function boot() {
   const got = await store.get('state');
   const firstNotes = !got.state?.notesAdded; // Notes was just added to the bar: keep that
   state = normalize(got.state?.profiles ? got.state : freshState());
-  if (state !== got.state || firstNotes) await store.set({ state });
+  synced = json(got.state);
+  if (state !== got.state || firstNotes) await flush();
   // Load every mode's icons before widgets draw, so app folders show real icons, not letters.
   await loadIcons(state.profiles.flatMap((p) => p.apps));
   document.body.dataset.mode = state.activeProfile;
@@ -2920,29 +2929,41 @@ async function boot() {
   store.onChange(async (changes) => {
     if (Object.keys(changes).some((k) => k.startsWith('watch:') && k !== 'watch:netflix-art')) renderContinue();
     if (changes.inbox?.newValue?.length) takeInbox();
-    if (!changes.state || selfWrite) return;
-    const fresh = (await store.get('state')).state;
-    if (!fresh) return;
-    state = normalize(fresh);
-    applyTypeStyle();
-    renderContinue();
-    refreshWeather();
-    applyWallpaper();
-    syncAdvanced();
-    if (sdlg.open) settingsUI.refresh();
-    document.body.dataset.mode = state.activeProfile;
-    iconCache.clear();
-    applyNight();
-    applyWidgetsShown();
-    applySearchOn();
-    searchUI.refresh();
-    renderProfiles();
-    // Leave the widget you're in alone, unless it's the one the other tab changed.
-    const mine = document.activeElement?.closest?.('.widget')?.dataset.id;
-    const saved = (st) => JSON.stringify(st?.profiles?.flatMap((p) => p.widgets || []).find((w) => w.id === mine));
-    widgets.reset(mine && saved(changes.state.oldValue) === saved(changes.state.newValue) ? mine : undefined);
-    if (!document.querySelector('dialog[open]')) renderDock();
-    loadIcons(state.profiles.flatMap((p) => p.apps)); // folders in other spots catch up too
+    if (!changes.state) return;
+    await navigator.locks.request('state', async () => {
+      const fresh = (await store.get('state')).state;
+      if (!fresh || json(fresh) === synced) return; // this tab's own save
+      const base = synced && JSON.parse(synced); // none yet while this tab is still loading
+      synced = json(fresh);
+      // Anything changed here and not saved yet goes on top, then gets saved.
+      const mine = merge3(base, JSON.parse(json(state)), fresh), unsaved = json(mine) !== synced;
+      adopt(mine, changes);
+      if (unsaved) save();
+    });
   });
+}
+/** Show a state that came from another tab (or a merge with one). */
+function adopt(fresh, changes) {
+  const before = state;
+  state = normalize(fresh);
+  applyTypeStyle();
+  renderContinue();
+  refreshWeather();
+  applyWallpaper();
+  syncAdvanced();
+  if (sdlg.open) settingsUI.refresh();
+  document.body.dataset.mode = state.activeProfile;
+  iconCache.clear();
+  applyNight();
+  applyWidgetsShown();
+  applySearchOn();
+  searchUI.refresh();
+  renderProfiles();
+  // Leave the widget you're in alone, unless it's the one the other tab changed.
+  const mine = document.activeElement?.closest?.('.widget')?.dataset.id;
+  const saved = (st) => JSON.stringify(st?.profiles?.flatMap((p) => p.widgets || []).find((w) => w.id === mine));
+  widgets.reset(mine && saved(changes?.state.oldValue ?? before) === saved(changes?.state.newValue ?? state) ? mine : undefined);
+  if (!document.querySelector('dialog[open]')) renderDock();
+  loadIcons(state.profiles.flatMap((p) => p.apps)); // folders in other spots catch up too
 }
 boot();

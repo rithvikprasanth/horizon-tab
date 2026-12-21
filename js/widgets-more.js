@@ -4,7 +4,7 @@ import * as store from './store.js';
 import { openNotes, listNotes, titleOf, snippetOf, when, NOTES_LOGO } from './notes.js';
 import { fetchForecast, searchCities, currentPosition, iconSvg, iconColor, skyOf, describe, kindOf } from './weather.js';
 import { fmtTime as fmtClock, dayKey, daysTo, dueLabel } from './timefmt.js';
-import { DEFAULT_SITES } from './focus.js';
+import { DEFAULT_SITES, logFocus, lastWeek, focusStreak, minutesText } from './focus.js';
 import { tick, remember } from './tasks.js';
 
 // Parse fetched HTML without tripping the page's Content Security Policy. DOMParser never runs
@@ -394,6 +394,7 @@ export const extraWidgets = {
           <button type="button" class="pm-go">Start</button>
           <input class="pm-task" type="text" maxlength="60" placeholder="What are you focusing on?" aria-label="Focus task">
           <div class="pm-meta"></div>
+          <div class="pm-week" role="img"></div>
         </div>`;
       const $ = (c) => body.querySelector(c);
       const time = $('.pm-time'), phase = $('.pm-phase'), go = $('.pm-go'), dots = $('.pm-dots'), meta = $('.pm-meta'), task = $('.pm-task');
@@ -446,11 +447,29 @@ export const extraWidgets = {
         ring.querySelector('.pm-ring-line').style.strokeDashoffset = String(100 - (100 * (total - secs)) / total);
         ring.querySelector('.pm-ring-line').style.opacity = secs >= total ? '0' : '1'; // no stray dot before it starts
         const goal = d.goal || 0;
-        meta.textContent = goal ? `${d.today || 0} of ${goal} sessions today` : `${d.today || 0} session${d.today === 1 ? '' : 's'} today`;
+        const mins = d.history?.[dayKey()] || 0, streak = focusStreak(d.history);
+        meta.textContent = [goal ? `${d.today || 0} of ${goal} sessions today` : `${d.today || 0} session${d.today === 1 ? '' : 's'} today`,
+          mins && minutesText(mins), streak > 1 && `${streak}-day streak`].filter(Boolean).join(' · ');
+        week.hidden = d.showWeek === false || !d.history;
+        if (!week.hidden) drawWeek();
+      }
+      // The last 7 days of focus as bars, today on the right.
+      const week = $('.pm-week');
+      let weekKey = '';
+      function drawWeek() {
+        const days = lastWeek(d.history), key = JSON.stringify(days);
+        if (key === weekKey) return;
+        weekKey = key;
+        const top = Math.max(60, ...days.map(([, m]) => m));
+        week.innerHTML = days.map(([day, m], i) => `<span title="${new Date(day + 'T12:00').toLocaleDateString(undefined, { weekday: 'long' })}: ${minutesText(m)}"><i style="height:${Math.round((100 * m) / top)}%"${i === 6 ? ' class="today"' : ''}></i><b>${new Date(day + 'T12:00').toLocaleDateString(undefined, { weekday: 'narrow' })}</b></span>`).join('');
+        week.setAttribute('aria-label', 'Focus in the last 7 days: ' + days.map(([day, m]) => `${new Date(day + 'T12:00').toLocaleDateString(undefined, { weekday: 'short' })} ${minutesText(m)}`).join(', '));
       }
       function finish() {
         if (d.chime !== false) { try { chime(); } catch { /* no audio */ } }
         if (run.phase === 'focus') {
+          // Minutes actually focused (all of them, or up to a skip), on the day the session ended.
+          const ended = run.running && run.endsAt <= Date.now() ? new Date(run.endsAt) : new Date();
+          d.history = logFocus(d.history, dayKey(ended), Math.round((pomoLen(d, 'focus') - left()) / 60));
           d.round = (d.round || 0) + 1;
           d.today = (d.today || 0) + 1;
           run.phase = d.round % d.every === 0 ? 'long' : 'short';
@@ -485,6 +504,7 @@ export const extraWidgets = {
       { label: 'Dots', title: 'Finished focus sessions in this round', get: () => w.data.showDots !== false, set: (v) => { w.data.showDots = v; } },
       { label: 'Focus task', title: 'A line for what you are working on (bigger sizes)', get: () => w.data.showTask !== false, set: (v) => { w.data.showTask = v; } },
       { label: 'Chime', get: () => w.data.chime !== false, set: (v) => { w.data.chime = v; } },
+      { label: 'Week', title: 'Minutes focused in the last 7 days (largest size)', get: () => w.data.showWeek !== false, set: (v) => { w.data.showWeek = v; } },
     ],
     settings: (w) => {
       const d = w.data;
@@ -512,6 +532,7 @@ export const extraWidgets = {
             { label: 'Skip', run: () => { pomoSkip.get(w.id)?.(); } },
             { label: 'Reset', title: 'Back to the start of a focus session', run: () => { d.run = { phase: 'focus', left: (d.focus || 25) * 60, running: false }; d.round = 0; } },
             { label: 'Clear', title: 'Clear today’s session count', disabled: () => !d.today, run: () => { d.today = 0; } },
+            { label: 'Clear history', title: 'Forget the minutes focused on every day', disabled: () => !d.history, run: () => { delete d.history; } },
           ],
         },
       ];

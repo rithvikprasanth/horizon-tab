@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.8
+
+### Added
+- **Dates as you type** in To-do: "Essay friday", "Call home tomorrow", "Report 5 jan", "Pay rent monthly" or "Gym every tuesday" fill in the date or repeat, and those words come off the task. Picking a date yourself always wins.
+- **Focus history** in Pomodoro: minutes focused today, a streak of days, and the last 7 days as bars (largest size). A skipped session counts the minutes you actually did.
+- **Saved tabs** widget: save the tabs open in a window as a group and reopen them all in one click. It can also close them after saving (off by default).
+- Ready for the **Chrome Web Store**: each release also has `HorizonTab-store.zip`, and installs from the store don't run Horizon Tab's own GitHub update check. Listing text is in `docs/store-listing.md`.
+
+### Fixed
+- **Changes made in two new tabs at once are both kept.** A tab used to save its whole copy over what another tab had just saved, so one change could vanish (in a test, 10 of 20 quick changes were lost). Now each tab merges the other's changes before saving.
+
 ## 1.5.7
 
 ### Added
