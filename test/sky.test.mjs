@@ -1,0 +1,18 @@
+import assert from 'node:assert';
+import { skyFor } from '../js/sky.js';
+const noon = new Date(2026, 11, 26, 12), late = new Date(2026, 11, 26, 23);
+const wx = (code, isDay, at = noon) => ({ code, isDay, at: at.getTime() });
+assert.deepEqual(skyFor('off', wx(61, true), noon), { kind: '', night: false, dim: 1 });
+assert.equal(skyFor(undefined, null, late).kind, '');
+assert.equal(skyFor('auto', wx(61, true), noon).kind, 'rain');
+assert.equal(skyFor('auto', wx(75, true), noon).kind, 'snow');
+assert.equal(skyFor('auto', wx(45, true), noon).kind, 'fog');
+assert.equal(skyFor('auto', wx(0, true), noon).kind, '', 'a clear day is just the picture');
+assert.deepEqual([skyFor('auto', wx(0, false, late), late).kind, skyFor('auto', wx(3, false, late), late).kind], ['stars', '']);
+assert(skyFor('auto', wx(3, false, late), late).dim < 0.5, 'a cloudy night is still dark');
+assert.equal(skyFor('auto', null, late).kind, 'stars', 'no location: stars at night');
+assert.equal(skyFor('auto', null, noon).kind, '');
+assert.equal(skyFor('auto', wx(61, true), late).kind, 'stars', 'an old reading is not used');
+assert.equal(skyFor('snow', wx(0, true), noon).kind, 'snow');
+assert(skyFor('stars', null, noon).night, 'stars always come with a dark sky');
+console.log('ok');

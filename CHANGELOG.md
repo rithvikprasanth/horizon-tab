@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.6.0
+
+### Added
+- **Flashcards** widget: go through a few cards at a time. One you get wrong comes back the same day; one you know waits 1, 3, 7, then up to 120 days. Type cards in, or make them from a note with lines like `term :: meaning` or `Q:` and `A:`.
+- **Highlighter**: select text on any page, right-click and choose **Highlight** (or press Alt+Shift+H). The **Highlights** widget keeps them all, searchable, and each one opens its page at that exact spot. The search bar finds them too.
+- **Side panel**: your notes, to-dos and highlights beside any website. Click Horizon Tab's toolbar button or press Alt+Shift+S.
+- **Page summaries**: the main points of the page you're on, in the side panel's Summary tab. It uses the AI built into Chrome, which runs on your computer, and asks before Chrome downloads its model. The same AI can write flashcards from a note. Needs Chrome 138 or newer and a fairly powerful computer.
+- **Focus sounds** widget: rain, waves, café or brown noise, made on your computer. They keep playing with no new tab open, and can start and stop with the Pomodoro.
+- **Floating focus timer**: a small window that stays on top of everything while you work. It closes with the tab it came from.
+- **Living wallpaper**: rain, snow, fog or stars over your wallpaper, or whatever the weather really is. Off until you turn it on in **Settings → Wallpaper**, and still if your computer is set to show less motion.
+- **Weekly recap**: a card on Sundays with your focus time, tasks finished, best habit streak and what's due next. **Settings → Weekly recap** shows it any day or turns it off. Finished tasks are counted from this version on.
+
 ## 1.5.8
 
 ### Added

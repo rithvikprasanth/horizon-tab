@@ -13,6 +13,10 @@ import { flip, exit, measure, play, reducedMotion } from './motion.js';
 import { openNotes, combineNotes, addNote, listNotes, findNotes, titleOf, snippetOf, NOTES_ICON } from './notes.js';
 import { setClock24, dayKey, dueLabel } from './timefmt.js';
 import { taskLists } from './tasks.js';
+import { floatTimer } from './float-timer.js';
+import { loadHighlights, findHighlights, openHighlight, combineHighlights, siteOf } from './highlights.js';
+import { createSky, skyFor } from './sky.js';
+import { weekRecap, recapText, recapCard } from './recap.js';
 import { merge3, stable } from './merge.js';
 import { loadGoogleAccounts } from './google-widget.js';
 import { checkForUpdate, dismissUpdate, currentVersion, REPO, fromStore } from './updates.js';
@@ -50,6 +54,7 @@ const DEFAULT_SETTINGS = {
   modesOn: true,           // false = one mode: no Chill/Work switcher
   splitModes: false,       // "Separate setups": Chill and Work keep their own settings
   autoBackup: false,       // save a backup file to Downloads every week
+  recap: true,             // a card about your week, on Sundays
   updateCheck: true,       // once a day, ask GitHub whether a newer Horizon Tab is out
   weatherOn: false,        // off until you turn it on (it needs a location)
   weatherUnit: 'celsius',  // 'celsius' | 'fahrenheit'
@@ -59,6 +64,7 @@ const DEFAULT_SETTINGS = {
   clockColor: 'default', // 'default' (white, or dark on a light wallpaper) | 'white' | 'dark' | 'w0'–'w4' | 'custom'
   clockCustom: '#ffb36b',  // the colour picker's choice
   wallBlur: 0,             // 0–20: how much the wallpaper is blurred
+  sky: 'off',              // living wallpaper: 'off' | 'auto' (the weather) | 'rain' | 'snow' | 'fog' | 'stars'
   clockFade: 0,            // 0–100: how much the clock fades out toward its bottom
 };
 
@@ -108,7 +114,7 @@ function loadClock(st = state) {
 }
 
 // Settings that always stay the same in both modes, even with separate setups.
-const SHARED_KEYS = ['searchEngine', 'searchApps', 'searchNewTab', 'searchRemember', 'searchAnywhere', 'searchHints', 'modesOn', 'splitModes', 'showAdvanced', 'brandfetchId', 'weatherLoc', 'builtinClockTop', 'updateCheck', 'autoBackup', 'taskReminder'];
+const SHARED_KEYS = ['searchEngine', 'searchApps', 'searchNewTab', 'searchRemember', 'searchAnywhere', 'searchHints', 'modesOn', 'splitModes', 'showAdvanced', 'brandfetchId', 'weatherLoc', 'builtinClockTop', 'updateCheck', 'autoBackup', 'taskReminder', 'recap'];
 
 /**
  * Bring stored state up to date and line it up with the active mode:
@@ -1420,6 +1426,7 @@ const ICON = {
   watch: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M10 9l4 2-4 2z" fill="currentColor"/><path d="M8 20h8" stroke-linecap="round"/></svg>',
   weather: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="8" r="3"/><path d="M8.5 2.5v1M3 8h1M4.6 4.1l.7.7"/><path d="M8 19h9.5a3.5 3.5 0 0 0 .3-7 5 5 0 0 0-9.6 1.2A2.9 2.9 0 0 0 8 19z"/></svg>',
   modes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="10" rx="5"/><circle cx="16" cy="12" r="3" fill="currentColor"/></svg>',
+  recap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M8 3.5v3M16 3.5v3M8.5 16v-2.5M12 16v-5M15.5 16v-3.5"/></svg>',
   about: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/></svg>',
   data: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="2.8"/><path d="M5 6v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-6"/></svg>',
 };
@@ -1455,6 +1462,18 @@ const SETTINGS = [
             </div></details>`;
         },
         refresh: () => renderEngineRow(),
+      },
+      {
+        type: 'segment', key: 'sky', label: 'Living wallpaper',
+        hint: () => {
+          const { sky, weatherLoc } = state.settings;
+          if (sky === 'off') return 'Weather that drifts in front of and behind the clock';
+          if (matchMedia('(prefers-reduced-motion: reduce)').matches) return 'Your computer is set to show less motion, so this stays still';
+          if (sky !== 'auto') return 'Pauses when you leave this tab';
+          return weatherLoc ? 'Follows the weather and day or night. A clear or cloudy day shows just the picture' : 'Choose a location under Weather to follow the real weather. Until then, stars at night';
+        },
+        options: [['off', 'Off'], ['auto', 'Real'], ['rain', 'Rain'], ['snow', 'Snow'], ['fog', 'Fog'], ['stars', 'Stars']].map(([value, label]) => ({ value, label })),
+        onChange: () => { applySky(); refreshWeather(); },
       },
       { type: 'slider', key: 'wallBlur', label: 'Wallpaper blur', advanced: true, min: 0, max: 20, step: 1, format: (v) => (+v ? String(v) : 'Off'), onChange: () => applyTypeStyle() },
     ],
@@ -1677,6 +1696,16 @@ const SETTINGS = [
     ],
   },
   {
+    id: 'recap',
+    title: 'Weekly recap',
+    icon: ICON.recap,
+    summary: () => (state.settings.recap === false ? 'Off' : 'On Sundays'),
+    items: [
+      { type: 'toggle', key: 'recap', label: 'Show on Sundays', hint: 'Focus time, tasks finished, your best habit streak and what’s due next week' },
+      { type: 'buttons', label: 'This week so far', buttons: [{ label: 'Show now', onClick: () => { closeSettings(); showRecap(true); } }] },
+    ],
+  },
+  {
     id: 'data',
     title: 'Backup',
     icon: ICON.data,
@@ -1684,7 +1713,7 @@ const SETTINGS = [
     summary: () => 'Save or restore your apps and settings',
     items: [
       {
-        type: 'buttons', label: 'Backup file', hint: 'Apps, modes, notes and settings (not wallpapers)',
+        type: 'buttons', label: 'Backup file', hint: 'Apps, modes, notes, highlights and settings (not wallpapers)',
         buttons: [
           { label: 'Export', onClick: exportBackup },
           { label: 'Import', file: true, accept: 'application/json', onFile: importBackup },
@@ -1696,7 +1725,7 @@ const SETTINGS = [
         onChange: () => autoBackup(),
       },
       {
-        type: 'buttons', label: 'Start over', hint: 'Apps, modes, widgets, notes, wallpapers and settings',
+        type: 'buttons', label: 'Start over', hint: 'Apps, modes, widgets, notes, highlights, wallpapers and settings',
         buttons: [{ label: 'Reset everything', kind: 'danger-ghost', onClick: resetEverything }],
       },
     ],
@@ -1772,7 +1801,7 @@ async function resetClock() {
 
 async function backupBlob() {
   const all = await store.getAll();
-  for (const k of Object.keys(all)) if (/^(pinterest|gitlab|jira|gacc|upd|backup|remind|att):/.test(k) || k === POP_KEY) delete all[k]; // sign-in and caches stay on this computer
+  for (const k of Object.keys(all)) if (/^(pinterest|gitlab|jira|gacc|upd|backup|remind|att|panel|recap):/.test(k) || k === POP_KEY) delete all[k]; // sign-in and caches stay on this computer
   // The Events widget's calendar link is a secret address (anyone with it can read the calendar):
   // it stays on this computer too. After a restore, the widget asks to connect again.
   for (const p of all.state?.profiles || []) {
@@ -1812,7 +1841,7 @@ async function exportBackup() {
 async function resetEverything() {
   if (!(await uiConfirm({
     title: 'Reset everything?',
-    message: 'Horizon Tab goes back to brand new. Apps, modes, widgets, notes, wallpapers and settings are removed. This can’t be undone.',
+    message: 'Horizon Tab goes back to brand new. Apps, modes, widgets, notes, highlights, wallpapers and settings are removed. This can’t be undone.',
     confirmLabel: 'Reset everything',
     danger: true,
   }))) return;
@@ -1827,11 +1856,13 @@ async function importBackup(file) {
     const data = JSON.parse(await file.text());
     if (!data.state?.profiles) throw new Error();
     // keep only real saved data: the main state, notes and prefixed keys like icon:, watch:, wx:
-    for (const k of Object.keys(data)) if (k !== 'state' && k !== 'notes' && !k.includes(':')) delete data[k];
+    for (const k of Object.keys(data)) if (!['state', 'notes', 'highlights'].includes(k) && !k.includes(':')) delete data[k];
     if (Array.isArray(data.notes?.list)) {
       const here = (await store.get('notes')).notes?.list || [];
       data.notes = { list: combineNotes(data.notes.list, here), current: null };
     } else delete data.notes;
+    if (Array.isArray(data.highlights?.list)) data.highlights = { list: combineHighlights(data.highlights.list, (await store.get('highlights')).highlights?.list || []) };
+    else delete data.highlights;
     await store.set(data);
     location.reload();
   } catch {
@@ -1983,6 +2014,18 @@ const loadImg = (el, src) => new Promise((resolve) => {
   el.src = src;
 });
 
+// Living wallpaper: the weather drawn over the picture, and the picture darkened at night and in rain.
+const showSky = createSky($('#skyBack'), $('#skyFront'));
+let skyDim = 1, lastWx = null;
+function applySky() {
+  const { kind, dim } = skyFor(state.settings.sky, lastWx);
+  showSky(kind);
+  if (dim === skyDim) return;
+  skyDim = dim;
+  document.documentElement.style.setProperty('--sky-dim', dim);
+  readWallBrightness(); // a light picture that's now dark needs light text
+}
+
 // Text that sits right on the wallpaper (date, clock, "Keep watching") turns dark when the
 // picture behind it is light, so it stays readable on a white or pale wallpaper.
 function readWallBrightness() {
@@ -2003,8 +2046,8 @@ function readWallBrightness() {
       for (let i = 0; i < d.length; i += 4) sum += (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
       return sum / (d.length / 4);
     };
-    document.body.classList.toggle('wall-light-top', band(0.05, 0.55) > 0.68);   // date and clock
-    document.body.classList.toggle('wall-light-bottom', band(0.62, 0.86) > 0.68); // Keep watching label
+    document.body.classList.toggle('wall-light-top', band(0.05, 0.55) * skyDim > 0.68);   // date and clock
+    document.body.classList.toggle('wall-light-bottom', band(0.62, 0.86) * skyDim > 0.68); // Keep watching label
     applyClockColor();
   } catch { /* a picture we can't read: keep the usual white text */ }
 }
@@ -2375,6 +2418,8 @@ async function weatherCoords() {
 }
 
 function paintWeather(w) {
+  lastWx = w;
+  applySky();
   if (!w || !state.settings.weatherOn) { wxEl.hidden = true; return; }
   $('#wxIcon').innerHTML = iconSvg(w.code, w.isDay);
   $('#wxTemp').textContent = `${Math.round(w.temp)}°${w.unit === 'fahrenheit' ? 'F' : 'C'}`;
@@ -2384,7 +2429,9 @@ function paintWeather(w) {
 }
 
 async function refreshWeather(force = false) {
-  if (!state.settings.weatherOn) { wxEl.hidden = true; fitTopbar(); return; }
+  if (!state.settings.weatherOn) { wxEl.hidden = true; fitTopbar(); }
+  applySky(); // evening comes even when the reading doesn't change
+  if (!state.settings.weatherOn && state.settings.sky !== 'auto') return;
   const unit = state.settings.weatherUnit;
   const loc = state.settings.weatherLoc;
   const locKey = !loc ? 'none' : loc.auto ? 'auto' : `${loc.lat},${loc.lon}`;
@@ -2668,19 +2715,19 @@ const searchUI = createSearch({
     return order.flatMap((p) => p.apps).filter((a) => (seen.has(a.url) ? false : seen.add(a.url)));
   },
   iconFor: (a) => iconSrc(a),
-  onOpen: listNotes, // loads them the first time
+  onOpen: () => Promise.all([listNotes(), loadHighlights()]), // loads them the first time
   getFound: findItems,
   // With "Remember last service" off, a pick in the bar lasts for this tab only.
   getEngine: () => tabEngine || state?.settings?.searchEngine || 'google',
   setEngine: (id) => { if (state.settings.searchRemember === false) tabEngine = id; else { tabEngine = null; state.settings.searchEngine = id; save(); } },
   getOptions: () => ({
     apps: state?.settings?.searchApps !== false,
-    newTab: !!state?.settings?.searchNewTab,
+    newTab: !!state?.settings?.searchNewTab || floatTimer.isOpen(), // leaving this tab would close the timer
     anywhere: state?.settings?.searchAnywhere !== false,
     hints: state?.settings?.searchHints !== false,
   }),
 });
-/** Notes and tasks with every one of these words: up to three of each, unfinished tasks first. */
+/** Notes, tasks and highlights with every one of these words: up to three of each, unfinished tasks first. */
 function findItems(words) {
   const tasks = taskLists(state).flatMap(({ mode, widget }) => (widget.data.items || [])
     .filter((it) => words.every((w) => it.text.toLowerCase().includes(w)))
@@ -2691,6 +2738,7 @@ function findItems(words) {
   return [
     ...[...tasks.filter((t) => t.kind === 'task'), ...tasks.filter((t) => t.kind === 'done')].slice(0, 3),
     ...findNotes(words).slice(0, 3).map((n) => ({ kind: 'note', title: titleOf(n), sub: snippetOf(n), open: () => openNotes(n.id) })),
+    ...findHighlights(words).slice(0, 3).map((h) => ({ kind: 'highlight', title: h.text.replace(/\s+/g, ' ').slice(0, 120), sub: siteOf(h), open: () => openHighlight(h) })),
   ];
 }
 /** Tasks saved from other pages by right-click go in the first To-do list. One tab takes them, once. */
@@ -2839,6 +2887,26 @@ async function showUpdate({ again = false } = {}) {
   requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
 }
 
+/** Your week: by itself on a Sunday until you close it, or any day from Settings. */
+const RECAP_SEEN = 'recap:seen';
+async function showRecap(asked = false) {
+  const today = dayKey();
+  if (!asked && (state.settings.recap === false || new Date().getDay() !== 0 || (await store.get(RECAP_SEEN))[RECAP_SEEN] === today)) return;
+  const recap = weekRecap(state), { stats, next } = recapText(recap);
+  if (!asked && !stats.length && !next.length) return;
+  hideRecap();
+  const el = recapCard(recap, () => { hideRecap(); if (!asked) store.set({ [RECAP_SEEN]: today }); });
+  document.body.append(el);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
+}
+function hideRecap() {
+  const el = $('#recapNote');
+  if (!el) return;
+  el.removeAttribute('id');
+  el.classList.remove('in');
+  setTimeout(() => el.remove(), 400);
+}
+
 // Before the folder picker opens (first time only): say exactly which folder to choose.
 const askForFolder = () => uiConfirm({
   title: 'Choose your Horizon Tab folder',
@@ -2912,6 +2980,7 @@ async function boot() {
   setTimeout(showClockFirst, 1500); // a wallpaper that never loads still gets its clock
   setTimeout(showWidgetsFirst, 1500); // and widgets show even if something above got stuck
   setTimeout(() => showUpdate(), 1500); // after the page has settled
+  setTimeout(() => showRecap(), 1500);
   setTimeout(() => sayUpdated(), 900);
   setTimeout(autoBackup, 3000);
   takeInbox();
@@ -2929,6 +2998,7 @@ async function boot() {
   store.onChange(async (changes) => {
     if (Object.keys(changes).some((k) => k.startsWith('watch:') && k !== 'watch:netflix-art')) renderContinue();
     if (changes.inbox?.newValue?.length) takeInbox();
+    if (changes[RECAP_SEEN]) hideRecap(); // closed in another tab
     if (!changes.state) return;
     await navigator.locks.request('state', async () => {
       const fresh = (await store.get('state')).state;

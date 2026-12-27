@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Horizon Tab",
   "author": "Rithvik M P",
-  "version": "1.5.8",
+  "version": "1.6.0",
   "description": "A calm, TV-style new tab with a clock behind the landscape, a dock of your apps, and widgets for study and work.",
   "chrome_url_overrides": {
     "newtab": "newtab.html"
@@ -10,6 +10,22 @@
   "background": {
     "service_worker": "js/background.js",
     "type": "module"
+  },
+  "action": {
+    "default_title": "Open the Horizon Tab side panel"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+S" },
+      "description": "Open the side panel"
+    },
+    "highlight": {
+      "suggested_key": { "default": "Alt+Shift+H" },
+      "description": "Highlight the selected text"
+    }
   },
   "web_accessible_resources": [
     {
@@ -74,7 +90,9 @@
     "declarativeNetRequest",
     "downloads",
     "contextMenus",
-    "scripting"
+    "scripting",
+    "offscreen",
+    "sidePanel"
   ],
   "host_permissions": [
     "<all_urls>"

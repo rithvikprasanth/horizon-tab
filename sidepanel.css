@@ -1,0 +1,42 @@
+/* The side panel (sidepanel.html), on top of styles.css: Notes fills it, list above, note below. */
+body.side { display: flex; flex-direction: column; background: #14181b; font-size: 14px; }
+.sd-tabs { flex: none; display: flex; gap: 2px; margin: 10px 10px 8px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.07); }
+.sd-tabs button { flex: 1; min-width: 0; padding: 7px 2px; border: 0; border-radius: 9px; background: none; color: rgba(255,255,255,.7); font: 600 12.5px Inter, system-ui, sans-serif; cursor: pointer; }
+.sd-tabs button:hover { color: #fff; }
+.sd-tabs button[aria-selected="true"] { background: rgba(255,255,255,.92); color: #14181b; }
+.sd-tabs button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.side main { flex: 1; min-height: 0; display: flex; }
+.side main > section { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 4px 14px 14px; }
+
+.side .notes-overlay { inset: 58px 0 0; display: block; z-index: 1; }
+.side:not([data-tab="notes"]) .notes-overlay, .side .nt-scrim, .side .nt-close { display: none; }
+.side .nt-panel { position: absolute; inset: 0; width: auto; height: auto; max-width: none; max-height: none; flex-direction: column; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.side .nt-side { width: auto; flex: 0 1 auto; max-height: 38%; border: 0; border-bottom: 1px solid rgba(255,255,255,.09); background: none; }
+.side .nt-side-head { padding: 4px 12px 8px 18px; }
+.side .nt-side-head h2 { font-size: 15px; }
+.side .nt-editor { padding: 16px 18px; }
+.side .nt-star-main { top: 10px; right: 12px; }
+.side .nt-title { padding-right: 36px; }
+
+.sd-list { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+.sd-list li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 6px; border-radius: 10px; }
+.sd-list li:hover { background: rgba(255,255,255,.06); }
+.sd-list input { flex: none; width: 17px; height: 17px; margin: 1px 0 0; accent-color: #3393f8; cursor: pointer; }
+.sd-list label { flex: 1; min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
+.sd-list .done label { text-decoration: line-through; opacity: .5; }
+.sd-list small { display: block; font-size: 12px; color: rgba(255,255,255,.6); }
+.sd-list .late { color: #ff9d8f; }
+.sd-list a { color: inherit; text-decoration: none; opacity: .7; }
+.side select, .sd-add input { width: 100%; padding: 9px 12px; border: 1px solid rgba(255,255,255,.12); border-radius: 11px; background: rgba(255,255,255,.07); color: #fff; font: 500 13.5px Inter, system-ui, sans-serif; }
+.side select { margin-bottom: 8px; } .side select option { color: #14181b; }
+.sd-add { flex: none; margin-top: 8px; } .sd-add small { display: block; min-height: 18px; padding: 3px 4px 0; font-size: 12px; color: rgba(255,255,255,.6); }
+
+.sd-page { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; user-select: text; }
+.sd-page h2 { margin: 0; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; } .sd-page p { margin: 0; color: rgba(255,255,255,.66); line-height: 1.45; }
+.sd-page ul { margin: 0; padding-left: 18px; line-height: 1.5; } .sd-page li + li { margin-top: 7px; }
+.sd-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.sd-btn, .sd-toast button { padding: 9px 15px; border: 0; border-radius: 999px; background: rgba(255,255,255,.13); color: #fff; font: 600 13px Inter, system-ui, sans-serif; cursor: pointer; }
+.sd-btn:hover { background: rgba(255,255,255,.22); } .sd-btn.main { background: #fff; color: #14181b; } .sd-btn:disabled { opacity: .5; cursor: default; }
+.sd-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.sd-toast { position: fixed; inset: auto 12px 12px; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 16px; background: #2a3136; box-shadow: 0 10px 30px rgba(0,0,0,.4); font-size: 13px; }
+.sd-toast span { flex: 1; }

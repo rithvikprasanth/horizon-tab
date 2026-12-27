@@ -25,6 +25,7 @@ const ICON = {
   search: '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l4.5 4.5"/></g></svg>',
   chev: '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M7 10l5 5 5-5"/></svg>',
   check: '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  highlight: '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M9 14.5l-2 2V19h3l1.5-1.5M9 14.5l3.5 3.5 7.3-7.3a1.7 1.7 0 0 0 0-2.4l-1.1-1.1a1.7 1.7 0 0 0-2.4 0zM4 21.5h16"/></svg>',
   note: '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M6 3.5h9l4 4V20a.5.5 0 0 1-.5.5h-12A.5.5 0 0 1 6 20zM9.5 12h6M9.5 16h4"/></svg>',
   task: '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4.5" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>',
   done: '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M8 4h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zM8.3 12.3l2.5 2.5 5-5.2"/></svg>',
@@ -53,7 +54,7 @@ export function createSearch({ root, getApps, iconFor, getEngine, setEngine, get
   root.innerHTML = `
     <div class="sr-results" id="srResults" aria-live="polite">
       <div class="sr-label">Apps</div><div class="sr-apps" role="listbox" aria-label="Apps"></div>
-      <div class="sr-label">Notes and tasks</div><div class="sr-found" role="listbox" aria-label="Notes and tasks"></div>
+      <div class="sr-label">Notes, tasks and highlights</div><div class="sr-found" role="listbox" aria-label="Notes and tasks"></div>
     </div>
     <div class="sr-menu" id="srMenu" role="listbox" aria-label="Search with"></div>
     <div class="sr-bar">

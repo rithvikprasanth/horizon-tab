@@ -1,5 +1,5 @@
 // To-do logic shared by the page and the background script: repeating, undo, what's due, and the daily reminder.
-import { dayKey } from './timefmt.js';
+import { dayKey, daysTo } from './timefmt.js';
 
 /**
  * The first date after `after` for a task that repeats every 'day', 'week' or 'month'.
@@ -15,11 +15,20 @@ export function nextDate(first, repeat, after) {
   }
 }
 
+// Tasks finished each day, { '2026-12-27': 3 }, for the weekly recap. Kept for 60 days.
+function count(data, day, n) {
+  if (!day) return; // finished before this was counted
+  const log = { ...data.log, [day]: (data.log?.[day] || 0) + n };
+  data.log = Object.fromEntries(Object.entries(log).filter(([d, x]) => x > 0 && (daysTo(day, asDate(d)) <= 60)));
+}
+const asDate = (key) => new Date(`${key}T12:00`);
+
 /**
  * Tick or untick a task. A repeating one moves to its next date instead, and a list that removes
  * finished tasks drops it. Returns 'moved' or 'removed' when that happened.
  */
 export function tick(data, it, today = dayKey()) {
+  if (it.done && !(it.repeat && it.due)) { count(data, it.doneAt, -1); delete it.doneAt; } else { count(data, today, 1); it.doneAt = today; }
   if (it.repeat && it.due) {
     it.done = false;
     it.due = nextDate(it.from || it.due, it.repeat, it.due > today ? it.due : today);
@@ -31,14 +40,25 @@ export function tick(data, it, today = dayKey()) {
   return 'removed';
 }
 
+/** Set a task's date and repeat (either can be empty). */
+export function schedule(it, due, repeat) {
+  if (!due || !repeat) delete it.from;
+  else if (!it.from || due !== it.due || repeat !== it.repeat) it.from = due; // the date its repeats count from
+  it.due = due || undefined;
+  it.repeat = (due && repeat) || undefined;
+  if (it.repeat) it.done = false;
+  return it;
+}
+
 /** Remember tasks before they change. Call the result with the list's data to put them back as they were. */
 export function remember(data, items) {
-  const was = items.map((it) => ({ it, at: data.items.indexOf(it), done: !!it.done, due: it.due }));
+  const was = items.map((it) => ({ it, at: data.items.indexOf(it), done: !!it.done, due: it.due, doneAt: it.doneAt }));
   return (now) => {
     now.items = now.items || [];
-    for (const { it, at, done, due } of was) {
-      const here = now.items.find((x) => x.id === it.id);
-      Object.assign(here || it, { done, due });
+    for (const { it, at, done, due, doneAt } of was) {
+      const here = now.items.find((x) => x.id === it.id), cur = here || it;
+      if (cur.doneAt && (cur.doneAt !== doneAt || cur.due !== due)) count(now, cur.doneAt, -1); // it was a tick that's being undone
+      Object.assign(cur, { done, due, doneAt });
       if (!here) now.items.splice(at, 0, it);
     }
   };

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Horizon Tab</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body class="side" data-tab="notes">
+  <nav class="sd-tabs" role="tablist" aria-label="Side panel">
+    <button type="button" role="tab" data-tab="notes">Notes</button>
+    <button type="button" role="tab" data-tab="todo">To-do</button>
+    <button type="button" role="tab" data-tab="highlights">Highlights</button>
+    <button type="button" role="tab" data-tab="page">Summary</button>
+  </nav>
+  <main>
+    <section id="todo" hidden></section>
+    <section id="highlights" hidden></section>
+    <section id="page" hidden></section>
+  </main>
+  <div class="sd-toast" role="status" hidden><span></span><button type="button">Undo</button></div>
+  <script type="module" src="js/sidepanel.js"></script>
+</body>
+</html>

@@ -11,6 +11,7 @@
   <!-- Wallpaper, clock, then the mountain cut-out on top so the clock sits behind the peaks -->
   <img class="wall" id="wallBg" alt="" draggable="false">
   <div class="sky-shade"></div>
+  <canvas class="sky" id="skyBack" aria-hidden="true"></canvas><!-- living wallpaper: behind the clock… -->
 
   <section class="time clock-hold" aria-live="off"><!-- held until placed: see showClockFirst in app.js -->
     <div class="date" id="date">
@@ -25,6 +26,7 @@
   </section>
 
   <img class="wall wall-fg" id="wallFg" alt="" draggable="false">
+  <canvas class="sky sky-front" id="skyFront" aria-hidden="true"></canvas><!-- …and in front of the hills -->
   <div class="night-shade"></div>
 
   <!-- Floating widgets (above the wallpaper, below the bar and settings) -->

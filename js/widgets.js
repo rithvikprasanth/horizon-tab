@@ -25,9 +25,12 @@ import { marketWidgets } from './market-widget.js';
 import { funWidgets } from './fun-widgets.js';
 import { attendanceWidgets } from './attendance-widget.js';
 import { tabsWidgets } from './tabs-widget.js';
+import { soundWidgets } from './sounds-widget.js';
+import { cardWidgets } from './cards-widget.js';
+import { highlightWidgets } from './highlights.js';
 import { fmtTime, use24, dayKey, dueLabel } from './timefmt.js';
 import { tidyHints } from './settings-ui.js';
-import { tick, remember, reminderTime, quickDate } from './tasks.js';
+import { tick, remember, schedule, reminderTime, quickDate } from './tasks.js';
 
 // Widgets have no name heading unless their type asks for one (showName: true, e.g. To-do).
 // A type with its own switch (ownName, e.g. App folder) lets each widget choose.
@@ -82,14 +85,6 @@ function pairDates(date, repeat) {
   repeat.addEventListener('change', () => { if (repeat.value && !date.value) date.value = dayKey(); show(); });
   date.addEventListener('change', () => { if (!date.value) repeat.value = ''; show(); });
   show();
-}
-function schedule(it, due, repeat) {
-  if (!due || !repeat) delete it.from;
-  else if (!it.from || due !== it.due || repeat !== it.repeat) it.from = due; // the date its repeats count from
-  it.due = due || undefined;
-  it.repeat = (due && repeat) || undefined;
-  if (it.repeat) it.done = false;
-  return it;
 }
 
 const ICONS = {
@@ -730,7 +725,7 @@ export const WIDGET_TYPES = {
 /* ---------- Pinterest ---------- */
 const pinMemo = new Map(); // widget id -> last pins, so a settings change redraws instantly
 
-Object.assign(WIDGET_TYPES, extraWidgets, teamWidgets, googleWidgets, marketWidgets, funWidgets, attendanceWidgets, tabsWidgets);
+Object.assign(WIDGET_TYPES, extraWidgets, teamWidgets, googleWidgets, marketWidgets, funWidgets, attendanceWidgets, tabsWidgets, soundWidgets, cardWidgets, highlightWidgets);
 
 WIDGET_TYPES.pinterest = {
   name: 'Pinterest',
@@ -1416,8 +1411,8 @@ export function createWidgetLayer({ layer, getList, save: saveState, getBounds, 
   }
 
   async function remove(w) {
-    const hasData = w.type === 'todo' && w.data.items?.length;
-    if (hasData && !(await uiConfirm({ title: 'Remove this widget?', message: 'Its tasks are removed too.', confirmLabel: 'Remove', danger: true }))) return;
+    const loses = w.type === 'todo' ? w.data.items?.length && 'Its tasks are removed too.' : WIDGET_TYPES[w.type]?.removing?.(w);
+    if (loses && !(await uiConfirm({ title: 'Remove this widget?', message: loses, confirmLabel: 'Remove', danger: true }))) return;
     const list = getList(), at = list.indexOf(w), mode = modes?.current();
     list.splice(at, 1);
     save(); render();
@@ -1466,7 +1461,7 @@ export function createWidgetLayer({ layer, getList, save: saveState, getBounds, 
     menu.hidden = true;
     menuFor = null;
   }
-  document.addEventListener('pointerdown', (e) => { if (!menu.contains(e.target)) closeMenu(); });
+  document.addEventListener('pointerdown', (e) => { if (!menu.contains(e.target) && !e.target.closest?.('.ui-pop')) closeMenu(); }); // answering a question the menu asked keeps it open
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
   function openMenu(w, at = null, mode = 'settings') {

@@ -6,6 +6,8 @@ import { fetchForecast, searchCities, currentPosition, iconSvg, iconColor, skyOf
 import { fmtTime as fmtClock, dayKey, daysTo, dueLabel } from './timefmt.js';
 import { DEFAULT_SITES, logFocus, lastWeek, focusStreak, minutesText } from './focus.js';
 import { tick, remember } from './tasks.js';
+import { followRow } from './sounds-widget.js';
+import { floatTimer } from './float-timer.js';
 
 // Parse fetched HTML without tripping the page's Content Security Policy. DOMParser never runs
 // scripts, but Chrome still logs a CSP error for every inline handler (onload=, onclick=…) it meets,
@@ -387,6 +389,7 @@ export const extraWidgets = {
       if (d.auto !== undefined) { d.autoBreak = d.autoFocus = !!d.auto; delete d.auto; } // older single switch
       body.innerHTML = `
         <div class="pm">
+          <button type="button" class="pm-float" aria-label="Float the timer" title="Float the timer on top of other windows. It closes if this tab does."><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M11 19H6a2.5 2.5 0 0 1-2.5-2.5v-9A2.5 2.5 0 0 1 6 5h12a2.5 2.5 0 0 1 2.5 2.5V10"/><rect x="13" y="13" width="8" height="6.5" rx="1.5" fill="currentColor"/></svg></button>
           <button type="button" class="pm-skip"><span class="pm-skip-label">Skip to break</span><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M6 6l6 6-6 6M13 6l6 6-6 6"/></svg></button>
           <div class="pm-time">25:00</div>
           <div class="pm-dots" aria-hidden="true"></div>
@@ -486,16 +489,24 @@ export const extraWidgets = {
         api.save();
         paint();
       }
-      go.addEventListener('click', () => {
+      const toggle = () => {
         if (run.running) { run.left = left(); run.running = false; api.save(); paint(); }
         else start();
+      };
+      go.addEventListener('click', toggle);
+      const beat = () => { if (run.running && left() <= 0) finish(); else paint(); };
+      const float = $('.pm-float');
+      float.hidden = !floatTimer.available;
+      float.addEventListener('click', () => floatTimer.open(w.id));
+      floatTimer.connect(w.id, {
+        alive: () => body.isConnected, beat, toggle, skip: finish,
+        view: () => ({ time: time.textContent, phase: phaseName(run.phase), next: skipLabel.textContent, go: go.textContent, rest: run.phase !== 'focus', task: d.task || '', done: 1 - left() / pomoLen(d, run.phase) }),
       });
       $('.pm-skip').addEventListener('click', finish);
       pomoSkip.set(w.id, finish);
       const timer = setInterval(() => {
         if (!body.isConnected) { ring.remove(); return clearInterval(timer); }
-        if (run.running && left() <= 0) finish();
-        else paint();
+        beat();
       }, 250);
       paint();
     },
@@ -523,6 +534,7 @@ export const extraWidgets = {
         { label: 'Long break after', stepper: { min: 2, max: 8, step: 1, unit: 'sessions' }, get: () => d.every || 4, set: (v) => { d.every = v; } },
         { label: 'Daily goal', stepper: { min: 0, max: 16, step: 1, unit: 'sessions', zero: 'Off' }, get: () => d.goal ?? 8, set: (v) => { d.goal = v; } },
         { label: 'Notification', hint: 'When a session or break ends, even with no new tab open', get: () => d.notify !== false, set: (v) => { d.notify = v; } },
+        followRow(),
         { label: 'Block distracting sites', hint: 'While a focus session runs', redraw: true, get: () => !!d.block, set: (v) => { d.block = v; } },
         ...(d.block ? [{ label: 'Sites to block', hint: 'Separate them with commas', text: true, max: 500, placeholder: DEFAULT_SITES, get: () => d.sites ?? DEFAULT_SITES, set: (v) => { d.sites = v; } }] : []),
         { label: 'Start breaks on their own', get: () => !!d.autoBreak, set: (v) => { d.autoBreak = v; } },
